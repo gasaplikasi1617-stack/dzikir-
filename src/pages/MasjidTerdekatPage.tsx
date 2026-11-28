@@ -1,14 +1,4 @@
-/// <reference types="google.maps" />
-import {
-  APILoadingStatus,
-  APIProvider,
-  AdvancedMarker,
-  InfoWindow,
-  Map as GoogleMap,
-  useApiLoadingStatus,
-  useMap,
-  useMapsLibrary,
-} from '@vis.gl/react-google-maps';
+import L from 'leaflet';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PageShell } from '../components/PageShell';
 import { TrackerFab } from '../components/TrackerFab';
@@ -22,7 +12,7 @@ import {
   subscribeLocationChange,
   type UserLocation,
 } from '../utils/prayerAndHijri';
-import { formatDistanceMeters, getDistanceBetweenKm } from '../utils/qibla';
+import { formatDistanceMeters } from '../utils/qibla';
 
 interface MosqueItem {
   id: string;
@@ -31,11 +21,7 @@ interface MosqueItem {
   lat: number;
   lng: number;
   distanceMeters: number;
-  rating: number | null;
-  ratingCount: number | null;
-  googleMapsUri: string | null;
-  isOpenNow: boolean | null;
-  placeObj: google.maps.places.Place;
+  category: 'masjid' | 'musholla';
 }
 
 interface ActiveRouteInfo {
@@ -43,7 +29,8 @@ interface ActiveRouteInfo {
   mosqueName: string;
   distanceMeters: number;
   durationText: string;
-  travelMode: 'WALKING' | 'DRIVING';
+  travelMode: 'walking' | 'driving';
+  source: 'osrm' | 'direct';
 }
 
 const RADIUS_OPTIONS = [
@@ -53,342 +40,58 @@ const RADIUS_OPTIONS = [
   { value: 10000, label: '10 km' },
 ];
 
-function isQuotaError(err: unknown): boolean {
-  const text = String(err instanceof Error ? err.message : err ?? '');
-  return (
-    text.includes('RESOURCE_EXHAUSTED') ||
-    text.includes('OVER_QUERY_LIMIT') ||
-    text.includes('OverQuotaMapError') ||
-    text.includes('QuotaExceededError') ||
-    text.includes('429')
-  );
-}
-
-function formatDurationMs(ms: number): string {
-  const totalMin = Math.max(1, Math.round(ms / 60000));
+function formatDurationSeconds(sec: number): string {
+  const totalMin = Math.max(1, Math.round(sec / 60));
   if (totalMin < 60) return `${totalMin} mnt`;
   const h = Math.floor(totalMin / 60);
   const m = totalMin % 60;
   return m > 0 ? `${h} jam ${m} mnt` : `${h} jam`;
 }
 
-function MasjidMapContent({
-  location,
-  radius,
-  travelMode,
-  selectedId,
-  routeTarget,
-  onSelectMosque,
-  onMosquesLoaded,
-  onSearchStateChange,
-  onRouteComputed,
-}: {
-  location: UserLocation;
-  radius: number;
-  travelMode: 'WALKING' | 'DRIVING';
-  selectedId: string | null;
-  routeTarget: MosqueItem | null;
-  onSelectMosque: (mosque: MosqueItem | null) => void;
-  onMosquesLoaded: (list: MosqueItem[], error: string | null) => void;
-  onSearchStateChange: (loading: boolean) => void;
-  onRouteComputed: (info: ActiveRouteInfo | null) => void;
-}) {
-  const map = useMap();
-  const placesLib = useMapsLibrary('places');
-  const routesLib = useMapsLibrary('routes');
-  const apiStatus = useApiLoadingStatus();
+function escapeHtml(input: string): string {
+  return input
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
 
-  const [mosques, setMosques] = useState<MosqueItem[]>([]);
-  const [markerRefs, setMarkerRefs] = useState<
-    Record<string, google.maps.marker.AdvancedMarkerElement | null>
-  >({});
-  const polylinesRef = useRef<google.maps.Polyline[]>([]);
-
-  const registerMarkerRef = useCallback(
-    (id: string) => (el: google.maps.marker.AdvancedMarkerElement | null) => {
-      setMarkerRefs((prev) => {
-        if (prev[id] === el) return prev;
-        return { ...prev, [id]: el };
-      });
-    },
-    []
-  );
-
-  // Recenter map smoothly when user location changes
-  useEffect(() => {
-    if (!map) return;
-    map.panTo({ lat: location.lat, lng: location.lng });
-  }, [map, location.lat, location.lng]);
-
-  // Search nearby mosques using modern Places API (New) Place.searchNearby
-  useEffect(() => {
-    if (!placesLib) return;
-    let cancelled = false;
-
-    const runSearch = async () => {
-      onSearchStateChange(true);
-      try {
-        const { places } = await placesLib.Place.searchNearby({
-          fields: [
-            'id',
-            'displayName',
-            'formattedAddress',
-            'location',
-            'rating',
-            'userRatingCount',
-            'googleMapsURI',
-            'regularOpeningHours',
-          ],
-          locationRestriction: {
-            center: { lat: location.lat, lng: location.lng },
-            radius,
-          },
-          includedTypes: ['mosque'],
-          maxResultCount: 15,
-          rankPreference: placesLib.SearchNearbyRankPreference.DISTANCE,
-          language: 'id',
-          region: 'ID',
-          internalUsageAttributionIds: ['gmp_mcp_codeassist_v1_aistudio'],
-        });
-
-        if (cancelled) return;
-
-        const mapped: MosqueItem[] = (places ?? [])
-          .filter((p) => p.location != null)
-          .map((p) => {
-            const pLat = p.location!.lat();
-            const pLng = p.location!.lng();
-            const distKm = getDistanceBetweenKm(location.lat, location.lng, pLat, pLng);
-            let isOpenNow: boolean | null = null;
-            try {
-              // Optional check if opening hours exist
-              if (p.regularOpeningHours?.periods?.length) {
-                isOpenNow = true;
-              }
-            } catch {
-              isOpenNow = null;
-            }
-            return {
-              id: p.id || `${pLat},${pLng}`,
-              name: p.displayName || 'Masjid',
-              address: p.formattedAddress || 'Alamat tidak tersedia',
-              lat: pLat,
-              lng: pLng,
-              distanceMeters: Math.round(distKm * 1000),
-              rating: typeof p.rating === 'number' ? p.rating : null,
-              ratingCount: typeof p.userRatingCount === 'number' ? p.userRatingCount : null,
-              googleMapsUri: p.googleMapsURI ?? null,
-              isOpenNow,
-              placeObj: p,
-            };
-          })
-          .sort((a, b) => a.distanceMeters - b.distanceMeters);
-
-        setMosques(mapped);
-        onMosquesLoaded(mapped, null);
-
-        if (map && mapped.length > 0) {
-          const bounds = new google.maps.LatLngBounds();
-          bounds.extend({ lat: location.lat, lng: location.lng });
-          mapped.slice(0, 6).forEach((m) => bounds.extend({ lat: m.lat, lng: m.lng }));
-          map.fitBounds(bounds, { top: 40, right: 32, bottom: 40, left: 32 });
-        }
-      } catch (err) {
-        if (cancelled) return;
-        if (isQuotaError(err)) {
-          window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
-        }
-        setMosques([]);
-        onMosquesLoaded(
-          [],
-          'Gagal memuat data masjid sekitar. Periksa koneksi atau coba ubah radius.'
-        );
-      } finally {
-        if (!cancelled) onSearchStateChange(false);
-      }
-    };
-
-    void runSearch();
-    return () => {
-      cancelled = true;
-    };
-  }, [placesLib, map, location.lat, location.lng, radius, onMosquesLoaded, onSearchStateChange]);
-
-  // Clear and recompute route using modern Routes API Route.computeRoutes
-  useEffect(() => {
-    polylinesRef.current.forEach((p) => p.setMap(null));
-    polylinesRef.current = [];
-
-    if (!routesLib || !map || !routeTarget) {
-      onRouteComputed(null);
-      return;
-    }
-
-    let cancelled = false;
-
-    const compute = async () => {
-      try {
-        const { routes } = await routesLib.Route.computeRoutes({
-          origin: { lat: location.lat, lng: location.lng },
-          destination: { lat: routeTarget.lat, lng: routeTarget.lng },
-          travelMode,
-          fields: ['path', 'durationMillis', 'distanceMeters', 'viewport'],
-          language: 'id',
-          region: 'ID',
-          internalUsageAttributionIds: ['gmp_mcp_codeassist_v1_aistudio'],
-        });
-
-        if (cancelled) return;
-
-        const route = routes?.[0];
-        if (!route) {
-          onRouteComputed(null);
-          return;
-        }
-
-        const created = route.createPolylines({
-          polylineOptions: {
-            strokeColor: '#059669',
-            strokeOpacity: 0.92,
-            strokeWeight: 5,
-          },
-        });
-        created.forEach((poly) => poly.setMap(map));
-        polylinesRef.current = created;
-
-        if (route.viewport) {
-          map.fitBounds(route.viewport, { top: 44, right: 36, bottom: 44, left: 36 });
-        }
-
-        onRouteComputed({
-          mosqueId: routeTarget.id,
-          mosqueName: routeTarget.name,
-          distanceMeters: route.distanceMeters ?? routeTarget.distanceMeters,
-          durationText: route.durationMillis ? formatDurationMs(route.durationMillis) : '—',
-          travelMode,
-        });
-      } catch (err) {
-        if (cancelled) return;
-        if (isQuotaError(err)) {
-          window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
-        }
-        onRouteComputed(null);
-        showToast('Rute Tidak Tersedia', 'Silakan buka Google Maps untuk navigasi.', 2200);
-      }
-    };
-
-    void compute();
-    return () => {
-      cancelled = true;
-      polylinesRef.current.forEach((p) => p.setMap(null));
-      polylinesRef.current = [];
-    };
-  }, [routesLib, map, location.lat, location.lng, routeTarget, travelMode, onRouteComputed]);
-
-  const selectedMosque = useMemo(
-    () => mosques.find((m) => m.id === selectedId) ?? null,
-    [mosques, selectedId]
-  );
-
-  if (apiStatus === APILoadingStatus.FAILED || apiStatus === APILoadingStatus.AUTH_FAILURE) {
-    return (
-      <div className="flex h-[270px] w-full flex-col items-center justify-center rounded-2xl bg-white p-5 text-center shadow-sm">
-        <i className="ri-map-pin-time-line text-amber-600" style={{ fontSize: 30 }} />
-        <p className="mt-2 text-xs font-extrabold" style={{ color: NAVY }}>
-          Peta Google Maps tidak dapat dimuat
-        </p>
-        <p className="mt-1 text-[11px] text-gray-500">
-          Periksa koneksi internet atau batas kuota API Maps Anda.
-        </p>
+function createUserDivIcon(): L.DivIcon {
+  return L.divIcon({
+    className: '',
+    iconSize: [54, 40],
+    iconAnchor: [27, 32],
+    html: `
+      <div style="display:flex;flex-direction:column;align-items:center;pointer-events:auto;">
+        <span style="background:${NAVY};color:#fff;font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;box-shadow:0 2px 6px rgba(0,0,0,0.28);white-space:nowrap;">Anda</span>
+        <span style="margin-top:2px;width:14px;height:14px;border-radius:999px;background:${GOLD};border:2.5px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.32);"></span>
       </div>
-    );
-  }
+    `,
+  });
+}
 
-  return (
-    <div className="h-[270px] w-full overflow-hidden rounded-2xl bg-gray-200 shadow-sm">
-      <GoogleMap
-        mapId="DEMO_MAP_ID"
-        defaultCenter={{ lat: location.lat, lng: location.lng }}
-        defaultZoom={15}
-        gestureHandling="greedy"
-        disableDefaultUI={false}
-        streetViewControl={false}
-        mapTypeControl={false}
-        fullscreenControl={false}
-        internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio']}
-        style={{ width: '100%', height: '100%' }}
-        onClick={() => onSelectMosque(null)}
-      >
-        {/* Current user location marker */}
-        <AdvancedMarker
-          position={{ lat: location.lat, lng: location.lng }}
-          title={`Lokasi Anda (${location.name})`}
-          zIndex={50}
-        >
-          <div className="flex flex-col items-center">
-            <span
-              className="rounded-full px-2 py-0.5 text-[10px] font-extrabold text-white shadow"
-              style={{ backgroundColor: NAVY }}
-            >
-              Anda
-            </span>
-            <span
-              className="mt-0.5 h-3.5 w-3.5 rounded-full border-2 border-white shadow"
-              style={{ backgroundColor: GOLD }}
-            />
-          </div>
-        </AdvancedMarker>
-
-        {/* Nearby mosque markers */}
-        {mosques.map((mosque, idx) => {
-          const isSelected = mosque.id === selectedId;
-          return (
-            <AdvancedMarker
-              key={mosque.id}
-              ref={registerMarkerRef(mosque.id)}
-              position={{ lat: mosque.lat, lng: mosque.lng }}
-              title={mosque.name}
-              zIndex={isSelected ? 40 : 20 - idx}
-              onClick={() => {
-                onSelectMosque(mosque);
-                map?.panTo({ lat: mosque.lat, lng: mosque.lng });
-              }}
-            >
-              <div
-                className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-white shadow-md transition-transform"
-                style={{
-                  backgroundColor: isSelected ? GOLD : '#059669',
-                  color: isSelected ? NAVY : '#FFFFFF',
-                  transform: isSelected ? 'scale(1.18)' : 'scale(1)',
-                }}
-              >
-                <i className="ri-ancient-pavilion-fill" style={{ fontSize: 15 }} />
-              </div>
-            </AdvancedMarker>
-          );
-        })}
-
-        {selectedMosque && markerRefs[selectedMosque.id] && (
-          <InfoWindow
-            anchor={markerRefs[selectedMosque.id]}
-            maxWidth={240}
-            onCloseClick={() => onSelectMosque(null)}
-          >
-            <div className="p-0.5">
-              <p className="text-xs font-extrabold text-[#1E3A5F]">{selectedMosque.name}</p>
-              <p className="mt-0.5 text-[11px] leading-snug text-gray-600">
-                {selectedMosque.address}
-              </p>
-              <p className="mt-1 text-[11px] font-bold text-emerald-700">
-                Jarak: {formatDistanceMeters(selectedMosque.distanceMeters)}
-                {selectedMosque.rating !== null && ` · ★ ${selectedMosque.rating.toFixed(1)}`}
-              </p>
-            </div>
-          </InfoWindow>
-        )}
-      </GoogleMap>
-    </div>
-  );
+function createMosqueDivIcon(selected: boolean, category: 'masjid' | 'musholla'): L.DivIcon {
+  const bg = selected ? GOLD : category === 'musholla' ? '#0D9488' : '#059669';
+  const fg = selected ? NAVY : '#FFFFFF';
+  const size = selected ? 36 : 30;
+  const scale = selected ? 'box-shadow:0 4px 12px rgba(0,0,0,0.35);' : 'box-shadow:0 2px 8px rgba(0,0,0,0.25);';
+  return L.divIcon({
+    className: '',
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
+    popupAnchor: [0, -size / 2],
+    html: `
+      <div style="width:${size}px;height:${size}px;border-radius:999px;background:${bg};color:${fg};border:2.5px solid #fff;display:flex;align-items:center;justify-content:center;${scale}">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2.5v2" />
+          <path d="M8 10a4 4 0 0 1 8 0" />
+          <path d="M4 21v-8h16v8" />
+          <path d="M2 21h20" />
+          <path d="M10 21v-4a2 2 0 0 1 4 0v4" />
+        </svg>
+      </div>
+    `,
+  });
 }
 
 export function MasjidTerdekatPage() {
@@ -396,48 +99,245 @@ export function MasjidTerdekatPage() {
   const [locating, setLocating] = useState(false);
   const [showCityPicker, setShowCityPicker] = useState(false);
   const [radius, setRadius] = useState<number>(3000);
-  const [travelMode, setTravelMode] = useState<'WALKING' | 'DRIVING'>('WALKING');
+  const [categoryFilter, setCategoryFilter] = useState<'all' | 'masjid' | 'musholla'>('all');
+  const [travelMode, setTravelMode] = useState<'walking' | 'driving'>('walking');
 
   const [mosques, setMosques] = useState<MosqueItem[]>([]);
-  const [searchError, setSearchError] = useState<string | null>(null);
   const [searching, setSearching] = useState(true);
+  const [searchError, setSearchError] = useState<string | null>(null);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [routeTarget, setRouteTarget] = useState<MosqueItem | null>(null);
+  const [routeCoords, setRouteCoords] = useState<Array<[number, number]>>([]);
   const [routeInfo, setRouteInfo] = useState<ActiveRouteInfo | null>(null);
+  const [routing, setRouting] = useState(false);
 
-  // Resolve Maps browser key from Vite env or /api/maps-config
-  const envKey = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined) ?? '';
-  const [apiKey, setApiKey] = useState<string>(envKey);
-  const [keyLoading, setKeyLoading] = useState<boolean>(!envKey);
-
-  useEffect(() => {
-    if (envKey) {
-      setApiKey(envKey);
-      setKeyLoading(false);
-      return;
-    }
-    let cancelled = false;
-    fetch('/api/maps-config')
-      .then((res) => (res.ok ? res.json() : { apiKey: '' }))
-      .then((data: { apiKey?: string }) => {
-        if (cancelled) return;
-        setApiKey(data.apiKey ?? '');
-      })
-      .catch(() => {
-        if (!cancelled) setApiKey('');
-      })
-      .finally(() => {
-        if (!cancelled) setKeyLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [envKey]);
+  const mapContainerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const userMarkerRef = useRef<L.Marker | null>(null);
+  const mosqueLayerRef = useRef<L.LayerGroup | null>(null);
+  const routeLayerRef = useRef<L.LayerGroup | null>(null);
+  const markerMapRef = useRef<Record<string, L.Marker>>({});
 
   useEffect(() => {
     return subscribeLocationChange(() => setLocation(getStoredLocation()));
   }, []);
+
+  // Initialize Leaflet map once
+  useEffect(() => {
+    const el = mapContainerRef.current;
+    if (!el || mapRef.current) return;
+
+    const map = L.map(el, {
+      center: [location.lat, location.lng],
+      zoom: 15,
+      zoomControl: true,
+      attributionControl: true,
+    });
+
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap &copy; CARTO',
+    }).addTo(map);
+
+    mosqueLayerRef.current = L.layerGroup().addTo(map);
+    routeLayerRef.current = L.layerGroup().addTo(map);
+
+    mapRef.current = map;
+
+    return () => {
+      map.remove();
+      mapRef.current = null;
+      userMarkerRef.current = null;
+      mosqueLayerRef.current = null;
+      routeLayerRef.current = null;
+      markerMapRef.current = {};
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Update user marker when location changes
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    if (userMarkerRef.current) {
+      userMarkerRef.current.setLatLng([location.lat, location.lng]);
+    } else {
+      userMarkerRef.current = L.marker([location.lat, location.lng], {
+        icon: createUserDivIcon(),
+        zIndexOffset: 500,
+      }).addTo(map);
+    }
+    userMarkerRef.current.bindPopup(`<b>Lokasi Anda</b><br/>${escapeHtml(location.name)}`);
+    map.setView([location.lat, location.lng], 15, { animate: true });
+  }, [location.lat, location.lng, location.name]);
+
+  // Fetch nearby mosques from keyless server proxy
+  useEffect(() => {
+    const controller = new AbortController();
+    setSearching(true);
+    setSearchError(null);
+
+    fetch(
+      `/api/nearby-mosques?lat=${encodeURIComponent(location.lat)}&lng=${encodeURIComponent(
+        location.lng
+      )}&radius=${encodeURIComponent(radius)}`,
+      { signal: controller.signal }
+    )
+      .then(async (res) => {
+        if (!res.ok) throw new Error('HTTP error');
+        return (await res.json()) as { mosques?: MosqueItem[]; error?: string };
+      })
+      .then((data) => {
+        const list = Array.isArray(data.mosques) ? data.mosques : [];
+        setMosques(list);
+        if (data.error && list.length === 0) setSearchError(data.error);
+      })
+      .catch((err) => {
+        if ((err as { name?: string })?.name === 'AbortError') return;
+        setMosques([]);
+        setSearchError('Gagal memuat daftar masjid sekitar. Coba segarkan kembali.');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setSearching(false);
+      });
+
+    return () => controller.abort();
+  }, [location.lat, location.lng, radius]);
+
+  const filteredMosques = useMemo(() => {
+    if (categoryFilter === 'all') return mosques;
+    return mosques.filter((m) => m.category === categoryFilter);
+  }, [mosques, categoryFilter]);
+
+  // Sync mosque pins onto Leaflet layer
+  useEffect(() => {
+    const map = mapRef.current;
+    const layer = mosqueLayerRef.current;
+    if (!map || !layer) return;
+
+    layer.clearLayers();
+    markerMapRef.current = {};
+
+    filteredMosques.forEach((m) => {
+      const marker = L.marker([m.lat, m.lng], {
+        icon: createMosqueDivIcon(m.id === selectedId, m.category),
+        zIndexOffset: m.id === selectedId ? 400 : 100,
+      });
+
+      marker.bindPopup(
+        `<div style="min-width:160px;">
+          <div style="font-weight:800;color:${NAVY};font-size:12px;">${escapeHtml(m.name)}</div>
+          <div style="color:#4b5563;font-size:11px;margin-top:2px;">${escapeHtml(m.address)}</div>
+          <div style="color:#059669;font-weight:700;font-size:11px;margin-top:4px;">Jarak: ${formatDistanceMeters(
+            m.distanceMeters
+          )}</div>
+        </div>`
+      );
+
+      marker.on('click', () => {
+        setSelectedId(m.id);
+      });
+
+      marker.addTo(layer);
+      markerMapRef.current[m.id] = marker;
+    });
+
+    if (!routeTarget && filteredMosques.length > 0) {
+      const bounds = L.latLngBounds([[location.lat, location.lng]]);
+      filteredMosques.slice(0, 6).forEach((m) => bounds.extend([m.lat, m.lng]));
+      map.fitBounds(bounds, { padding: [32, 32], maxZoom: 16 });
+    }
+  }, [filteredMosques, selectedId, routeTarget, location.lat, location.lng]);
+
+  // Open popup when selected from list
+  useEffect(() => {
+    if (!selectedId) return;
+    const marker = markerMapRef.current[selectedId];
+    if (marker) {
+      marker.openPopup();
+    }
+  }, [selectedId]);
+
+  // Compute route via keyless OSRM endpoint when routeTarget or travelMode changes
+  useEffect(() => {
+    if (!routeTarget) {
+      setRouteCoords([]);
+      setRouteInfo(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    setRouting(true);
+
+    fetch(
+      `/api/route?fromLat=${encodeURIComponent(location.lat)}&fromLng=${encodeURIComponent(
+        location.lng
+      )}&toLat=${encodeURIComponent(routeTarget.lat)}&toLng=${encodeURIComponent(
+        routeTarget.lng
+      )}&mode=${travelMode}`,
+      { signal: controller.signal }
+    )
+      .then(async (res) => {
+        if (!res.ok) throw new Error('Route failed');
+        return (await res.json()) as {
+          coordinates?: Array<[number, number]>;
+          distanceMeters?: number;
+          durationSeconds?: number;
+          source?: 'osrm' | 'direct';
+        };
+      })
+      .then((data) => {
+        const coords = Array.isArray(data.coordinates) ? data.coordinates : [];
+        setRouteCoords(coords);
+        setRouteInfo({
+          mosqueId: routeTarget.id,
+          mosqueName: routeTarget.name,
+          distanceMeters: data.distanceMeters ?? routeTarget.distanceMeters,
+          durationText: formatDurationSeconds(data.durationSeconds ?? 120),
+          travelMode,
+          source: data.source ?? 'direct',
+        });
+      })
+      .catch((err) => {
+        if ((err as { name?: string })?.name === 'AbortError') return;
+        setRouteCoords([
+          [location.lat, location.lng],
+          [routeTarget.lat, routeTarget.lng],
+        ]);
+        setRouteInfo(null);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setRouting(false);
+      });
+
+    return () => controller.abort();
+  }, [routeTarget, travelMode, location.lat, location.lng]);
+
+  // Render route polyline on map
+  useEffect(() => {
+    const map = mapRef.current;
+    const layer = routeLayerRef.current;
+    if (!map || !layer) return;
+
+    layer.clearLayers();
+    if (routeCoords.length < 2) return;
+
+    const poly = L.polyline(routeCoords, {
+      color: '#059669',
+      weight: 5,
+      opacity: 0.9,
+      dashArray: routeInfo?.source === 'direct' ? '8, 8' : undefined,
+    }).addTo(layer);
+
+    map.fitBounds(poly.getBounds(), { padding: [36, 36] });
+  }, [routeCoords, routeInfo?.source]);
+
+  const handleRecenter = useCallback(() => {
+    navigator.vibrate?.(8);
+    mapRef.current?.setView([location.lat, location.lng], 15, { animate: true });
+  }, [location.lat, location.lng]);
 
   const handleGpsRefresh = async () => {
     navigator.vibrate?.(10);
@@ -467,15 +367,6 @@ export function MasjidTerdekatPage() {
     setSelectedId(null);
     showToast('Lokasi Diperbarui', `Mencari masjid sekitar ${city.name}.`, 1800);
   };
-
-  const handleMosquesLoaded = useCallback((list: MosqueItem[], err: string | null) => {
-    setMosques(list);
-    setSearchError(err);
-  }, []);
-
-  const handleSelectMosque = useCallback((mosque: MosqueItem | null) => {
-    setSelectedId(mosque ? mosque.id : null);
-  }, []);
 
   return (
     <PageShell
@@ -599,12 +490,12 @@ export function MasjidTerdekatPage() {
           <div className="flex shrink-0 gap-1 border-l border-gray-200 pl-2">
             <button
               type="button"
-              onClick={() => setTravelMode('WALKING')}
+              onClick={() => setTravelMode('walking')}
               aria-label="Rute jalan kaki"
               title="Jalan kaki"
               className="flex h-8 w-8 items-center justify-center rounded-xl transition-colors"
               style={
-                travelMode === 'WALKING'
+                travelMode === 'walking'
                   ? { backgroundColor: '#059669', color: '#fff' }
                   : { backgroundColor: '#f3f4f6', color: '#6b7280' }
               }
@@ -613,12 +504,12 @@ export function MasjidTerdekatPage() {
             </button>
             <button
               type="button"
-              onClick={() => setTravelMode('DRIVING')}
+              onClick={() => setTravelMode('driving')}
               aria-label="Rute berkendara"
               title="Berkendara"
               className="flex h-8 w-8 items-center justify-center rounded-xl transition-colors"
               style={
-                travelMode === 'DRIVING'
+                travelMode === 'driving'
                   ? { backgroundColor: '#059669', color: '#fff' }
                   : { backgroundColor: '#f3f4f6', color: '#6b7280' }
               }
@@ -628,67 +519,55 @@ export function MasjidTerdekatPage() {
           </div>
         </div>
 
-        {/* Google Map */}
-        {keyLoading ? (
-          <div className="flex h-[270px] w-full flex-col items-center justify-center rounded-2xl bg-white shadow-sm">
-            <i className="ri-loader-4-line animate-spin" style={{ fontSize: 26, color: NAVY }} />
-            <p className="mt-2 text-xs font-semibold text-gray-500">Memuat peta Google Maps…</p>
-          </div>
-        ) : !apiKey ? (
-          <div className="flex h-[220px] w-full flex-col items-center justify-center rounded-2xl bg-white p-5 text-center shadow-sm">
-            <i className="ri-map-2-line text-amber-600" style={{ fontSize: 30 }} />
-            <p className="mt-2 text-xs font-extrabold" style={{ color: NAVY }}>
-              Kunci API Google Maps belum aktif
-            </p>
-            <p className="mt-1 text-[11px] text-gray-500">
-              Muat ulang halaman setelah aktivasi Google Maps selesai untuk menampilkan peta masjid
-              terdekat.
-            </p>
-          </div>
-        ) : (
-          <APIProvider
-            apiKey={apiKey}
-            language="id"
-            region="ID"
-            libraries={['places', 'marker', 'routes', 'geometry']}
+        {/* Interactive OpenStreetMap / Leaflet Map */}
+        <div className="relative overflow-hidden rounded-2xl bg-gray-200 shadow-sm">
+          <div ref={mapContainerRef} className="z-0 h-[275px] w-full" />
+          <button
+            type="button"
+            onClick={handleRecenter}
+            aria-label="Pusatkan ke lokasi saya"
+            className="absolute bottom-3 right-3 z-[400] flex items-center gap-1 rounded-xl bg-white/95 px-2.5 py-1.5 text-[11px] font-extrabold shadow-md active:scale-95"
+            style={{ color: NAVY }}
           >
-            <MasjidMapContent
-              location={location}
-              radius={radius}
-              travelMode={travelMode}
-              selectedId={selectedId}
-              routeTarget={routeTarget}
-              onSelectMosque={handleSelectMosque}
-              onMosquesLoaded={handleMosquesLoaded}
-              onSearchStateChange={setSearching}
-              onRouteComputed={setRouteInfo}
-            />
-          </APIProvider>
-        )}
+            <i className="ri-focus-3-line" style={{ fontSize: 14, color: '#059669' }} />
+            Lokasi Saya
+          </button>
+        </div>
 
-        {/* Active Route Info Banner */}
-        {routeInfo && (
+        {/* Active Route Banner */}
+        {(routeInfo || routing) && (
           <div
             className="flex items-center gap-3 rounded-2xl px-4 py-3 text-white shadow-sm"
             style={{ backgroundColor: '#059669' }}
           >
             <i
-              className={routeInfo.travelMode === 'WALKING' ? 'ri-walk-line' : 'ri-car-line'}
+              className={
+                routing
+                  ? 'ri-loader-4-line animate-spin'
+                  : routeInfo?.travelMode === 'walking'
+                    ? 'ri-walk-line'
+                    : 'ri-car-line'
+              }
               style={{ fontSize: 20 }}
             />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-extrabold">{routeInfo.mosqueName}</p>
-              <p className="text-[11px] text-white/90">
-                Estimasi {routeInfo.durationText} · {formatDistanceMeters(routeInfo.distanceMeters)}
+              <p className="truncate text-xs font-extrabold">
+                {routing ? 'Menghitung rute terbaik…' : routeInfo?.mosqueName}
               </p>
+              {!routing && routeInfo && (
+                <p className="text-[11px] text-white/90">
+                  Estimasi {routeInfo.durationText} ·{' '}
+                  {formatDistanceMeters(routeInfo.distanceMeters)}
+                </p>
+              )}
             </div>
             <button
               type="button"
               onClick={() => {
                 setRouteTarget(null);
                 setRouteInfo(null);
+                setRouteCoords([]);
               }}
-              aria-label="Tutup rute"
               className="rounded-lg bg-white/20 px-2.5 py-1 text-[11px] font-bold"
             >
               Tutup
@@ -696,43 +575,78 @@ export function MasjidTerdekatPage() {
           </div>
         )}
 
+        {/* Category Filter Tabs */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex gap-1.5">
+            {(
+              [
+                { id: 'all', label: `Semua (${mosques.length})` },
+                {
+                  id: 'masjid',
+                  label: `Masjid (${mosques.filter((m) => m.category === 'masjid').length})`,
+                },
+                {
+                  id: 'musholla',
+                  label: `Musholla (${mosques.filter((m) => m.category === 'musholla').length})`,
+                },
+              ] as const
+            ).map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setCategoryFilter(cat.id)}
+                className="rounded-full px-3 py-1.5 text-[11px] font-bold transition-colors"
+                style={
+                  categoryFilter === cat.id
+                    ? { backgroundColor: NAVY, color: '#fff' }
+                    : { backgroundColor: '#fff', color: '#4b5563' }
+                }
+              >
+                {cat.label}
+              </button>
+            ))}
+          </div>
+          {searching && (
+            <span className="flex items-center gap-1 text-[11px] font-semibold text-gray-500">
+              <i className="ri-loader-4-line animate-spin" style={{ fontSize: 13 }} />
+              Mencari…
+            </span>
+          )}
+        </div>
+
         {/* Results List */}
         <div className="space-y-2.5">
-          <div className="flex items-center justify-between px-1">
-            <p className="text-xs font-extrabold" style={{ color: NAVY }}>
-              Daftar Masjid Sekitar ({mosques.length})
-            </p>
-            {searching && (
-              <span className="flex items-center gap-1 text-[11px] font-semibold text-gray-500">
-                <i className="ri-loader-4-line animate-spin" style={{ fontSize: 13 }} />
-                Mencari…
-              </span>
-            )}
-          </div>
-
           {searchError && (
             <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-xs font-semibold text-amber-900">
               {searchError}
             </div>
           )}
 
-          {!searching && !searchError && mosques.length === 0 && apiKey && (
+          {!searching && !searchError && filteredMosques.length === 0 && (
             <div className="rounded-2xl bg-white p-5 text-center shadow-sm">
               <p className="text-xs font-bold" style={{ color: NAVY }}>
                 Tidak ditemukan masjid dalam radius {radius / 1000} km
               </p>
               <p className="mt-1 text-[11px] text-gray-500">
-                Coba pilih radius yang lebih luas (5 km atau 10 km) atau perbarui lokasi GPS Anda.
+                Coba perluas radius pencarian atau perbarui lokasi GPS Anda.
               </p>
+              {radius < 10000 && (
+                <button
+                  type="button"
+                  onClick={() => setRadius(radius < 5000 ? 5000 : 10000)}
+                  className="mt-3 rounded-xl px-4 py-2 text-xs font-bold text-white active:scale-95"
+                  style={{ backgroundColor: NAVY }}
+                >
+                  Perluas ke {radius < 5000 ? '5 km' : '10 km'}
+                </button>
+              )}
             </div>
           )}
 
-          {mosques.map((mosque) => {
+          {filteredMosques.map((mosque) => {
             const isSelected = mosque.id === selectedId;
             const isRouting = routeTarget?.id === mosque.id;
-            const mapsHref =
-              mosque.googleMapsUri ??
-              `https://www.google.com/maps/dir/?api=1&destination=${mosque.lat},${mosque.lng}`;
+            const mapsHref = `https://www.google.com/maps/dir/?api=1&destination=${mosque.lat},${mosque.lng}`;
 
             return (
               <div
@@ -744,7 +658,10 @@ export function MasjidTerdekatPage() {
               >
                 <button
                   type="button"
-                  onClick={() => setSelectedId(mosque.id)}
+                  onClick={() => {
+                    setSelectedId(mosque.id);
+                    mapRef.current?.setView([mosque.lat, mosque.lng], 16, { animate: true });
+                  }}
                   className="flex w-full items-start gap-3 text-left"
                 >
                   <span
@@ -757,28 +674,30 @@ export function MasjidTerdekatPage() {
                     <i className="ri-ancient-pavilion-line" style={{ fontSize: 20 }} />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span
-                      className="block truncate text-sm font-extrabold"
-                      style={{ color: NAVY }}
-                    >
-                      {mosque.name}
+                    <span className="flex items-center gap-1.5">
+                      <span
+                        className="truncate text-sm font-extrabold"
+                        style={{ color: NAVY }}
+                      >
+                        {mosque.name}
+                      </span>
+                      <span
+                        className="shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase"
+                        style={
+                          mosque.category === 'musholla'
+                            ? { backgroundColor: '#CCFBF1', color: '#0F766E' }
+                            : { backgroundColor: '#EEF3F9', color: NAVY }
+                        }
+                      >
+                        {mosque.category}
+                      </span>
                     </span>
                     <span className="mt-0.5 line-clamp-2 block text-[11px] leading-snug text-gray-500">
                       {mosque.address}
                     </span>
-                    <span className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] font-bold">
-                      <span
-                        className="rounded-md px-1.5 py-0.5 tabular-nums"
-                        style={{ backgroundColor: '#DCFCE7', color: '#047857' }}
-                      >
-                        {formatDistanceMeters(mosque.distanceMeters)}
-                      </span>
-                      {mosque.rating !== null && (
-                        <span className="text-amber-700 tabular-nums">
-                          ★ {mosque.rating.toFixed(1)}
-                          {mosque.ratingCount ? ` (${mosque.ratingCount})` : ''}
-                        </span>
-                      )}
+                    <span className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-emerald-700">
+                      <i className="ri-map-pin-range-line" style={{ fontSize: 12 }} />
+                      {formatDistanceMeters(mosque.distanceMeters)}
                     </span>
                   </span>
                 </button>
@@ -805,8 +724,8 @@ export function MasjidTerdekatPage() {
                     className="flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold active:scale-[0.98]"
                     style={{ backgroundColor: '#EEF3F9', color: NAVY }}
                   >
-                    <i className="ri-external-link-line" style={{ fontSize: 15 }} />
-                    Google Maps
+                    <i className="ri-navigation-line" style={{ fontSize: 15 }} />
+                    Navigasi
                   </a>
                 </div>
               </div>
