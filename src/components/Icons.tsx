@@ -106,6 +106,25 @@ export const IconTasbihBead = ({ size, ...rest }: SvgIconProps) => (
   </svg>
 );
 
+export const IconKiblat = ({ size, ...rest }: SvgIconProps) => (
+  <svg {...strokeProps(size)} {...rest}>
+    <circle cx="12" cy="12" r="9" />
+    <polygon points="15.8,8.2 13.4,13.4 8.2,15.8 10.6,10.6" />
+    <path d="M12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21" />
+  </svg>
+);
+
+export const IconMasjid = ({ size, ...rest }: SvgIconProps) => (
+  <svg {...strokeProps(size)} {...rest}>
+    <path d="M12 2.5v2" />
+    <path d="M8 10a4 4 0 0 1 8 0" />
+    <path d="M4 21v-8h16v8" />
+    <path d="M2 21h20" />
+    <path d="M10 21v-4a2 2 0 0 1 4 0v4" />
+    <path d="M6.5 10V7.5M17.5 10V7.5" />
+  </svg>
+);
+
 const ICON_MAP: Record<string, React.ComponentType<SvgIconProps>> = {
   'ri-ancient-pavilion-line': IconShalat,
   'ri-book-open-line': IconQuran,
@@ -122,6 +141,8 @@ const ICON_MAP: Record<string, React.ComponentType<SvgIconProps>> = {
   'ri-calendar-2-line': IconCalendar,
   'ri-calendar-check-line': IconCalendarCheck,
   'ri-donut-chart-line': IconTasbihBead,
+  'ri-compass-3-line': IconKiblat,
+  'ri-mosque-line': IconMasjid,
 };
 
 export function MisykatIcon({

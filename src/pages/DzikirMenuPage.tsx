@@ -40,6 +40,20 @@ export function DzikirMenuPage() {
       gradient: 'linear-gradient(135deg, #1E3A5F, #0F233D)',
     },
     {
+      title: 'Arah Kiblat',
+      desc: 'Kompas arah kiblat akurat dari lokasi GPS & jarak ke Ka’bah',
+      icon: 'ri-compass-3-line',
+      to: '/kiblat',
+      gradient: 'linear-gradient(135deg, #059669, #065F46)',
+    },
+    {
+      title: 'Masjid Terdekat',
+      desc: 'Temukan masjid sekitar di Google Maps lengkap dengan jarak & rute',
+      icon: 'ri-mosque-line',
+      to: '/masjid-terdekat',
+      gradient: 'linear-gradient(135deg, #1D4ED8, #1E3A8A)',
+    },
+    {
       title: 'Kalender & Puasa Sunnah',
       desc: 'Jadwal Senin-Kamis, Ayyamul Bidh, Arafah, Asyura, Syawal & niat',
       icon: 'ri-calendar-2-line',

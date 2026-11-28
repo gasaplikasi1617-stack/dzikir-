@@ -1,23 +1,49 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AdzanPopupModal } from './components/AdzanPopupModal';
 import { OfflineIndicator } from './components/PWAInstallSheet';
+import { ArahKiblatPage } from './pages/ArahKiblatPage';
 import { DzikirIntroPage } from './pages/DzikirIntroPage';
 import { DzikirMenuPage } from './pages/DzikirMenuPage';
 import { DzikirVideoPage } from './pages/DzikirVideoPage';
 import { JadwalSholatPage } from './pages/JadwalSholatPage';
+import { MasjidTerdekatPage } from './pages/MasjidTerdekatPage';
 import { TasbihPage } from './pages/TasbihPage';
 import { TrackerDzikirPage } from './pages/TrackerDzikirPage';
 import { startAdzanMonitor } from './utils/adzanNotifier';
 
 export default function App() {
+  const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
+
   useEffect(() => {
     return startAdzanMonitor();
+  }, []);
+
+  useEffect(() => {
+    const onQuotaExceeded = () => setGmpQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', onQuotaExceeded);
+    return () => window.removeEventListener('gmp-quota-exceeded', onQuotaExceeded);
   }, []);
 
   return (
     <BrowserRouter>
       <div className="relative mx-auto flex h-dvh max-w-[430px] flex-col overflow-hidden bg-gray-50 shadow-xl">
+        {gmpQuotaExceeded && (
+          <div className="sticky top-0 z-50 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-center text-xs text-amber-900 shadow-sm md:text-sm">
+            <span>
+              Google Maps Platform quota reached. If you are the app owner, visit{' '}
+              <a
+                href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-amber-950 underline hover:text-amber-800"
+              >
+                maps developer site
+              </a>{' '}
+              for instructions to update your account.
+            </span>
+          </div>
+        )}
         <OfflineIndicator />
         <AdzanPopupModal />
         <Routes>
@@ -26,6 +52,8 @@ export default function App() {
           <Route path="/app/tracker/dzikir" element={<TrackerDzikirPage />} />
           <Route path="/kalender" element={<TrackerDzikirPage initialTab={1} />} />
           <Route path="/jadwal-sholat" element={<JadwalSholatPage />} />
+          <Route path="/kiblat" element={<ArahKiblatPage />} />
+          <Route path="/masjid-terdekat" element={<MasjidTerdekatPage />} />
           <Route path="/dzikir" element={<DzikirMenuPage />} />
           <Route path="/dzikir/pagi" element={<DzikirIntroPage variant="pagi" />} />
           <Route path="/dzikir/petang" element={<DzikirIntroPage variant="petang" />} />

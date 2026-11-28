@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { AdzanSettingsSheet } from '../components/AdzanSettingsSheet';
 import { PageShell } from '../components/PageShell';
 import { TrackerFab } from '../components/TrackerFab';
@@ -29,6 +30,7 @@ const FULL_DATE_FMT = new Intl.DateTimeFormat('id-ID', {
 });
 
 export function JadwalSholatPage() {
+  const navigate = useNavigate();
   const [location, setLocation] = useState(() => getStoredLocation());
   const [settings, setSettings] = useState(() => getAdzanSettings());
   const [now, setNow] = useState(() => new Date());
@@ -125,6 +127,15 @@ export function JadwalSholatPage() {
       bgClass="bg-gray-100"
       actions={
         <div className="flex items-center">
+          <button
+            type="button"
+            onClick={() => navigate('/kiblat')}
+            aria-label="Arah Kiblat"
+            title="Arah Kiblat"
+            className="p-2 text-white/90 active:bg-white/10"
+          >
+            <i className="ri-compass-3-line" style={{ fontSize: 19, color: GOLD }} />
+          </button>
           <button
             type="button"
             disabled={locating}
@@ -435,6 +446,47 @@ export function JadwalSholatPage() {
           >
             <i className="ri-timer-flash-line" style={{ fontSize: 14 }} />
             Simulasi Adzan Otomatis (5 Detik Lagi)
+          </button>
+        </div>
+
+        {/* Shortcuts to Arah Kiblat & Masjid Terdekat */}
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={() => navigate('/kiblat')}
+            className="flex items-center gap-2.5 rounded-2xl bg-white p-3 text-left shadow-sm active:scale-[0.98]"
+          >
+            <span
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white"
+              style={{ backgroundColor: '#059669' }}
+            >
+              <i className="ri-compass-3-line" style={{ fontSize: 19 }} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-xs font-extrabold" style={{ color: NAVY }}>
+                Arah Kiblat
+              </span>
+              <span className="block truncate text-[10px] text-gray-500">Kompas akurat</span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigate('/masjid-terdekat')}
+            className="flex items-center gap-2.5 rounded-2xl bg-white p-3 text-left shadow-sm active:scale-[0.98]"
+          >
+            <span
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white"
+              style={{ backgroundColor: NAVY }}
+            >
+              <i className="ri-map-pin-2-fill" style={{ fontSize: 19, color: GOLD }} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-xs font-extrabold" style={{ color: NAVY }}>
+                Masjid Terdekat
+              </span>
+              <span className="block truncate text-[10px] text-gray-500">Peta &amp; Rute</span>
+            </span>
           </button>
         </div>
       </div>

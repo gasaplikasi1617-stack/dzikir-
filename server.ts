@@ -49,6 +49,13 @@ async function startServer() {
     }
   });
 
+  // Expose public browser Google Maps API key if injected server-side without VITE_ prefix
+  app.get('/api/maps-config', (_req, res) => {
+    const apiKey =
+      process.env.VITE_GOOGLE_MAPS_API_KEY || process.env.GOOGLE_MAPS_API_KEY || '';
+    res.json({ apiKey });
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: {

@@ -42,6 +42,7 @@ import {
   toDateKey,
   type UserLocation,
 } from '../utils/prayerAndHijri';
+import { getCardinalLabel, getQiblaBearing } from '../utils/qibla';
 import { useSheetDrag } from '../utils/sheetDrag';
 import { getDayFastingInfo, getNextSunnahFast } from '../utils/sunnahFasting';
 
@@ -585,6 +586,62 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
                       className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gray-100 text-gray-700 active:scale-95"
                     >
                       <i className="ri-settings-3-line" style={{ fontSize: 18, color: NAVY }} />
+                    </button>
+                  </div>
+
+                  {/* Akses Cepat Arah Kiblat & Masjid Terdekat */}
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => navigate('/kiblat')}
+                      className="flex items-center gap-2.5 rounded-2xl border bg-white p-3 text-left shadow-sm active:scale-[0.98]"
+                      style={{ borderColor: 'rgba(5,150,105,0.22)' }}
+                    >
+                      <span
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white"
+                        style={{ backgroundColor: '#059669' }}
+                      >
+                        <i className="ri-compass-3-line" style={{ fontSize: 20 }} />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span
+                          className="block truncate text-xs font-black"
+                          style={{ color: NAVY }}
+                        >
+                          Arah Kiblat
+                        </span>
+                        <span className="block truncate text-[11px] font-semibold tabular-nums text-emerald-700">
+                          {(() => {
+                            const deg = getQiblaBearing(location.lat, location.lng);
+                            return `${deg.toFixed(0)}° ${getCardinalLabel(deg)}`;
+                          })()}
+                        </span>
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => navigate('/masjid-terdekat')}
+                      className="flex items-center gap-2.5 rounded-2xl border bg-white p-3 text-left shadow-sm active:scale-[0.98]"
+                      style={{ borderColor: 'rgba(30,58,95,0.16)' }}
+                    >
+                      <span
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+                        style={{ backgroundColor: NAVY, color: GOLD }}
+                      >
+                        <i className="ri-map-pin-2-fill" style={{ fontSize: 19 }} />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span
+                          className="block truncate text-xs font-black"
+                          style={{ color: NAVY }}
+                        >
+                          Masjid Terdekat
+                        </span>
+                        <span className="block truncate text-[11px] font-semibold text-gray-500">
+                          Peta &amp; Rute
+                        </span>
+                      </span>
                     </button>
                   </div>
 
