@@ -40,6 +40,45 @@ const FILTER_OPTIONS: Array<{ id: FastingFilter; label: string }> = [
   { id: 'tahunan', label: 'Tahunan' },
 ];
 
+const COLOR_LEGEND_ITEMS: Array<{
+  color: string;
+  textColor?: string;
+  title: string;
+  desc: string;
+}> = [
+  {
+    color: '#0284C7',
+    title: 'Senin & Kamis',
+    desc: 'Puasa sunnah pekanan',
+  },
+  {
+    color: '#059669',
+    title: 'Ayyamul Bidh',
+    desc: 'Tgl 13, 14, 15 Hijriyah',
+  },
+  {
+    color: '#D97706',
+    title: 'Puasa Tahunan',
+    desc: 'Arafah, Asyura, Syawal, dll',
+  },
+  {
+    color: '#DC2626',
+    title: 'Terlarang Puasa',
+    desc: 'Idul Fitri, Adha & Tasyrik',
+  },
+  {
+    color: NAVY,
+    title: 'Dzikir Penuh',
+    desc: 'Pagi & Petang selesai',
+  },
+  {
+    color: GOLD,
+    textColor: NAVY,
+    title: 'Dzikir Sebagian',
+    desc: 'Pagi atau Petang saja',
+  },
+];
+
 export function KalenderPuasaSection({
   location,
   adzanSettings,
@@ -169,6 +208,11 @@ export function KalenderPuasaSection({
     [calData.cells]
   );
 
+  const hasRamadhanInMonth = useMemo(
+    () => calData.cells.some((c) => c.fasting.isWajib),
+    [calData.cells]
+  );
+
   const shiftCalMonth = (delta: number) => {
     setCalMonth((cur) => new Date(cur.getFullYear(), cur.getMonth() + delta, 1));
   };
@@ -201,6 +245,16 @@ export function KalenderPuasaSection({
     );
   };
 
+  const detailStatusTitle = selectedFasting.isHaram
+    ? 'Hari Terlarang Berpuasa'
+    : selectedFasting.isWajib
+      ? 'Puasa Wajib Ramadhan'
+      : selectedFasting.hasSunnah
+        ? 'Jadwal Puasa Sunnah'
+        : 'Hari Biasa (Non-Jadwal Khusus)';
+
+  const detailStatusColor = selectedFasting.primaryColor ?? NAVY;
+
   return (
     <div className="mt-4 space-y-4">
       {/* 1. Hero Focal Card: Puasa Sunnah Terdekat */}
@@ -208,41 +262,44 @@ export function KalenderPuasaSection({
         <div
           className="rounded-2xl p-4 text-white shadow-sm"
           style={{
-            background: 'linear-gradient(135deg, #132942 0%, #1E3A5F 58%, #115E59 100%)',
+            background: 'linear-gradient(135deg, #0F233D 0%, #1E3A5F 52%, #059669 100%)',
           }}
         >
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-medium text-white/75">
+              <p className="text-[11px] font-semibold text-white/80">
                 Puasa Sunnah Terdekat
                 <span aria-hidden="true"> · </span>
-                {nextFast.daysAhead === 0
-                  ? 'Hari Ini'
-                  : nextFast.daysAhead === 1
-                    ? 'Besok'
-                    : `${nextFast.daysAhead} hari lagi`}
+                <span className="font-extrabold" style={{ color: GOLD }}>
+                  {nextFast.daysAhead === 0
+                    ? 'HARI INI'
+                    : nextFast.daysAhead === 1
+                      ? 'BESOK'
+                      : `${nextFast.daysAhead} HARI LAGI`}
+                </span>
               </p>
-              <p className="mt-1 text-lg font-extrabold leading-snug tracking-tight text-balance">
+              <p className="mt-1 text-lg font-black leading-snug tracking-tight text-balance">
                 {nextFast.info.items.map((i) => i.name.replace(/^Puasa\s+/, '')).join(' + ')}
               </p>
-              <p className="mt-0.5 text-xs text-white/80">
+              <p className="mt-0.5 text-xs font-medium text-white/90">
                 {FULL_DATE_FMT.format(nextFast.info.date)}
                 <span aria-hidden="true"> · </span>
-                <span style={{ color: GOLD }}>
-                  {nextFast.info.hijri.day} {nextFast.info.hijri.monthName} {nextFast.info.hijri.year} H
+                <span className="font-bold" style={{ color: GOLD }}>
+                  {nextFast.info.hijri.day} {nextFast.info.hijri.monthName}{' '}
+                  {nextFast.info.hijri.year} H
                 </span>
               </p>
             </div>
             <span
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"
-              style={{ backgroundColor: 'rgba(232,185,48,0.18)', color: GOLD }}
+              style={{ backgroundColor: 'rgba(232,185,48,0.22)', color: GOLD }}
             >
-              <i className="ri-moon-clear-line" style={{ fontSize: 22 }} />
+              <i className="ri-moon-clear-fill" style={{ fontSize: 22 }} />
             </span>
           </div>
 
-          <div className="mt-3 flex items-center justify-between gap-2 border-t border-white/15 pt-2.5 text-[11px]">
-            <span className="tabular-nums text-white/80">
+          <div className="mt-3 flex items-center justify-between gap-2 border-t border-white/20 pt-2.5 text-[11px]">
+            <span className="font-semibold tabular-nums text-white/90">
               Imsak {formatClock(nextFastPrayerTimes.imsak)}
               <span aria-hidden="true"> · </span>
               Subuh {formatClock(nextFastPrayerTimes.fajr)}
@@ -252,10 +309,10 @@ export function KalenderPuasaSection({
             <button
               type="button"
               onClick={() => selectAndScrollToDetail(nextFast.info.date)}
-              className="shrink-0 whitespace-nowrap font-bold transition-opacity active:opacity-75"
+              className="shrink-0 whitespace-nowrap font-extrabold transition-opacity active:opacity-75"
               style={{ color: GOLD }}
             >
-              Detail &amp; Niat →
+              Lihat Detail &amp; Niat →
             </button>
           </div>
         </div>
@@ -266,10 +323,10 @@ export function KalenderPuasaSection({
         <div className="flex items-center gap-2">
           <i className="ri-calendar-2-line shrink-0" style={{ fontSize: 20, color: NAVY }} />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-base font-bold leading-tight" style={{ color: NAVY }}>
+            <p className="truncate text-base font-extrabold leading-tight" style={{ color: NAVY }}>
               Kalender Dzikir &amp; Puasa
             </p>
-            <p className="truncate text-[11px] text-gray-500">{calData.hijriSpan}</p>
+            <p className="truncate text-[11px] font-semibold text-gray-500">{calData.hijriSpan}</p>
           </div>
           {!calData.isCurrentMonth && (
             <button
@@ -279,7 +336,7 @@ export function KalenderPuasaSection({
                 setSelectedDate(today);
               }}
               className="shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition-colors active:scale-95"
-              style={{ backgroundColor: `${NAVY}12`, color: NAVY }}
+              style={{ backgroundColor: `${NAVY}14`, color: NAVY }}
             >
               Hari Ini
             </button>
@@ -294,7 +351,7 @@ export function KalenderPuasaSection({
               <i className="ri-arrow-left-s-line" style={{ fontSize: 18 }} />
             </button>
             <span
-              className="w-[92px] text-center text-xs font-bold leading-tight"
+              className="w-[92px] text-center text-xs font-extrabold leading-tight"
               style={{ color: NAVY }}
             >
               {calMonth.toLocaleDateString('id-ID', { month: 'short', year: 'numeric' })}
@@ -328,8 +385,12 @@ export function KalenderPuasaSection({
                 className="whitespace-nowrap rounded-lg py-1.5 text-[11px] font-bold transition-colors"
                 style={
                   active
-                    ? { backgroundColor: '#ffffff', color: NAVY, boxShadow: '0 1px 2px rgba(0,0,0,0.06)' }
-                    : { color: '#6b7280' }
+                    ? {
+                        backgroundColor: NAVY,
+                        color: '#ffffff',
+                        boxShadow: '0 1px 2px rgba(0,0,0,0.12)',
+                      }
+                    : { color: '#4b5563' }
                 }
               >
                 {opt.label}
@@ -339,13 +400,13 @@ export function KalenderPuasaSection({
         </div>
 
         {/* Unboxed Monthly Stats Metadata */}
-        <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-gray-500 tabular-nums">
+        <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-medium text-gray-600 tabular-nums">
           <span>
-            <b style={{ color: NAVY }}>{calData.sunnahDaysCount}</b> hari puasa sunnah
+            <b style={{ color: '#0284C7' }}>{calData.sunnahDaysCount}</b> hari puasa sunnah
           </span>
           <span aria-hidden="true">·</span>
           <span>
-            <b style={{ color: '#0D9488' }}>{calData.fastedCount}</b> tertandai puasa
+            <b style={{ color: '#059669' }}>{calData.fastedCount}</b> puasa selesai
           </span>
           <span aria-hidden="true">·</span>
           <span>
@@ -353,13 +414,13 @@ export function KalenderPuasaSection({
           </span>
         </div>
 
-        {/* 7-Column Calendar Grid */}
-        <div className="mt-3 grid grid-cols-7 gap-1">
+        {/* 7-Column High-Contrast Calendar Grid */}
+        <div className="mt-3 grid grid-cols-7 gap-1.5">
           {['Sn', 'Sl', 'Rb', 'Km', 'Jm', 'Sb', 'Mg'].map((d, idx) => (
             <span
               key={d}
-              className="pb-1 text-center text-[10px] font-bold"
-              style={{ color: idx === 0 || idx === 3 ? '#0284C7' : '#9ca3af' }}
+              className="pb-1 text-center text-[11px] font-extrabold"
+              style={{ color: idx === 0 || idx === 3 ? '#0284C7' : '#6b7280' }}
             >
               {d}
             </span>
@@ -369,185 +430,230 @@ export function KalenderPuasaSection({
           ))}
           {calData.cells.map((c) => {
             const isSelected = c.key === selectedKey;
-            const showDot = c.matchesFilter;
-            const hasSpecial = c.fasting.items.some((i) => i.category === 'tahunan');
-            const hasBidh = c.fasting.items.some((i) => i.category === 'ayyamul_bidh');
-            const hasSeninKamis = c.fasting.items.some((i) => i.category === 'senin_kamis');
+            const visibleItems = c.matchesFilter
+              ? filter === 'semua'
+                ? c.fasting.items
+                : c.fasting.items.filter((i) => i.category === filter)
+              : [];
 
-            const isDarkSurface = c.dzikirState === 'full';
-            const cellBg = isDarkSurface
-              ? NAVY
-              : c.dzikirState === 'half'
-                ? `${GOLD}D9`
-                : c.matchesFilter && !c.fasting.isHaram && !c.fasting.isWajib
-                  ? hasBidh
-                    ? 'rgba(13,148,136,0.09)'
-                    : hasSpecial
-                      ? 'rgba(217,119,6,0.11)'
-                      : 'rgba(2,132,199,0.08)'
-                  : c.fasting.isHaram
-                    ? 'rgba(220,38,38,0.07)'
-                    : c.future
-                      ? '#F9FAFB'
-                      : '#F3F4F6';
+            const primaryItem = visibleItems[0];
+            const hasOverlap = visibleItems.length > 1;
+            const hasSpecial = visibleItems.some((i) => i.category === 'tahunan');
+            const hasBidh = visibleItems.some((i) => i.category === 'ayyamul_bidh');
+            const hasSeninKamis = visibleItems.some((i) => i.category === 'senin_kamis');
 
-            const cellTextColor = isDarkSurface
-              ? '#ffffff'
-              : c.dzikirState === 'half'
-                ? NAVY
-                : c.fasting.isHaram
-                  ? '#B91C1C'
-                  : '#1F2937';
+            // Determine bold, unmistakable solid background color
+            let cellBg = c.future ? '#F8FAFC' : '#E5E7EB';
+            let cellTextColor = c.future ? '#4B5563' : '#1F2937';
+            let secondaryTextColor = '#6B7280';
+            let microLabel = '';
+            let isSolidColored = false;
+
+            if (primaryItem) {
+              isSolidColored = true;
+              if (c.fasting.isHaram) {
+                cellBg = '#DC2626';
+                microLabel = primaryItem.cellLabel;
+              } else if (c.fasting.isWajib) {
+                cellBg = '#4F46E5';
+                microLabel = primaryItem.cellLabel;
+              } else if (hasSpecial) {
+                cellBg = '#D97706';
+                microLabel = hasOverlap ? `${primaryItem.cellLabel}+` : primaryItem.cellLabel;
+              } else if (hasBidh) {
+                cellBg = '#059669';
+                microLabel = hasSeninKamis ? 'Bidh+' : 'Bidh';
+              } else {
+                cellBg = '#0284C7';
+                microLabel = primaryItem.cellLabel;
+              }
+              cellTextColor = '#FFFFFF';
+              secondaryTextColor = 'rgba(255,255,255,0.88)';
+            } else if (c.dzikirState === 'full') {
+              isSolidColored = true;
+              cellBg = NAVY;
+              cellTextColor = '#FFFFFF';
+              secondaryTextColor = 'rgba(255,255,255,0.82)';
+              microLabel = 'Dzikir';
+            } else if (c.dzikirState === 'half') {
+              isSolidColored = true;
+              cellBg = GOLD;
+              cellTextColor = NAVY;
+              secondaryTextColor = 'rgba(30,58,95,0.85)';
+              microLabel = '½ Dzikir';
+            }
+
+            // Highlight overlapping secondary fast border (e.g. Ayyamul Bidh + Senin-Kamis)
+            const overlapRing =
+              hasOverlap && hasSeninKamis && (hasBidh || hasSpecial)
+                ? '#38BDF8'
+                : undefined;
+
+            const boxShadow = isSelected
+              ? `0 0 0 2px #FFFFFF, 0 0 0 4px #111827`
+              : c.isToday
+                ? `0 0 0 2px #FFFFFF, 0 0 0 3.5px ${GOLD}`
+                : overlapRing
+                  ? `inset 0 -3px 0 0 ${overlapRing}`
+                  : undefined;
 
             return (
               <button
                 key={c.key}
                 type="button"
                 onClick={() => selectAndScrollToDetail(c.date)}
-                aria-label={`${c.day} ${calMonth.toLocaleDateString('id-ID', { month: 'long' })}, ${c.fasting.hijri.day} ${c.fasting.hijri.monthName}`}
-                className="relative flex min-h-[48px] flex-col items-center justify-center rounded-xl transition-transform active:scale-95"
+                aria-label={`${c.day} ${calMonth.toLocaleDateString('id-ID', { month: 'long' })}, ${c.fasting.hijri.day} ${c.fasting.hijri.monthName}${visibleItems.length ? `, ${visibleItems.map((i) => i.name).join(' dan ')}` : ''}`}
+                className={`relative flex min-h-[58px] flex-col items-center justify-between rounded-xl px-0.5 py-1.5 transition-transform active:scale-95 ${
+                  isSelected ? 'z-10' : ''
+                }`}
                 style={{
                   backgroundColor: cellBg,
                   color: cellTextColor,
-                  boxShadow: isSelected
-                    ? `inset 0 0 0 2px ${isDarkSurface ? GOLD : NAVY}`
-                    : c.isToday
-                      ? `inset 0 0 0 1.5px ${GOLD}`
-                      : undefined,
+                  boxShadow,
                 }}
               >
-                {/* Completed Sunnah Fasting Check Mark */}
+                {/* Top-left Dzikir dot indicator on fasting-colored days */}
+                {primaryItem && c.dzikirState !== 'none' && (
+                  <span
+                    className="absolute left-1 top-1 h-2 w-2 rounded-full border border-white"
+                    style={{
+                      backgroundColor: c.dzikirState === 'full' ? GOLD : '#FDE68A',
+                    }}
+                    title={c.dzikirState === 'full' ? 'Dzikir lengkap' : 'Dzikir sebagian'}
+                  />
+                )}
+
+                {/* Top-right Check indicator if fasting marked completed */}
                 {c.isFasted && (
                   <span
-                    className="absolute right-0.5 top-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full"
-                    style={{ backgroundColor: '#16A34A', color: '#fff' }}
+                    className="absolute right-0.5 top-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full border border-white"
+                    style={{ backgroundColor: '#16A34A', color: '#FFFFFF' }}
                     title="Puasa selesai"
                   >
                     <i className="ri-check-line" style={{ fontSize: 9 }} />
                   </span>
                 )}
 
-                <span className="text-[12px] font-bold leading-none tabular-nums">{c.day}</span>
+                <span className="text-[13px] font-black leading-none tabular-nums">{c.day}</span>
+
                 <span
-                  className="mt-0.5 text-[9px] leading-none tabular-nums"
-                  style={{
-                    color: isDarkSurface
-                      ? 'rgba(255,255,255,0.72)'
-                      : c.dzikirState === 'half'
-                        ? 'rgba(30,58,95,0.78)'
-                        : '#6b7280',
-                  }}
+                  className="text-[9px] font-bold leading-none tabular-nums"
+                  style={{ color: secondaryTextColor }}
                 >
-                  {c.fasting.hijri.day}
+                  {c.fasting.hijri.day} H
                 </span>
 
-                {/* Fasting Category Dots */}
-                <span className="mt-1 flex h-1.5 items-center justify-center gap-0.5">
-                  {showDot && c.fasting.isHaram && (
-                    <span
-                      className="h-1.5 w-1.5 rounded-full"
-                      style={{
-                        backgroundColor: isDarkSurface ? '#FCA5A5' : '#DC2626',
-                      }}
-                    />
-                  )}
-                  {showDot && c.fasting.isWajib && (
-                    <span
-                      className="h-1.5 w-1.5 rounded-full"
-                      style={{
-                        backgroundColor: isDarkSurface ? '#A5B4FC' : '#4338CA',
-                      }}
-                    />
-                  )}
-                  {showDot && hasSpecial && (
-                    <span
-                      className="h-1.5 w-1.5 rounded-full"
-                      style={{
-                        backgroundColor: isDarkSurface ? GOLD : '#D97706',
-                      }}
-                    />
-                  )}
-                  {showDot && hasBidh && (
-                    <span
-                      className="h-1.5 w-1.5 rounded-full"
-                      style={{
-                        backgroundColor: isDarkSurface ? '#5EEAD4' : '#0D9488',
-                      }}
-                    />
-                  )}
-                  {showDot && hasSeninKamis && (
-                    <span
-                      className="h-1.5 w-1.5 rounded-full"
-                      style={{
-                        backgroundColor: isDarkSurface ? '#7DD3FC' : '#0284C7',
-                      }}
-                    />
-                  )}
+                <span
+                  className="w-full truncate text-center text-[8.5px] font-extrabold leading-none tracking-tight"
+                  style={{
+                    color: isSolidColored ? '#FFFFFF' : '#9CA3AF',
+                    ...(c.dzikirState === 'half' && !primaryItem ? { color: NAVY } : {}),
+                  }}
+                >
+                  {microLabel || (c.isToday ? 'Hari Ini' : '\u00A0')}
                 </span>
               </button>
             );
           })}
         </div>
 
-        {/* Clean Unboxed Legend */}
-        <div className="mt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-[10px] text-gray-500">
-          <span className="flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: '#0284C7' }} />
-            Senin-Kamis
-          </span>
-          <span className="flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: '#0D9488' }} />
-            Ayyamul Bidh
-          </span>
-          <span className="flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: '#D97706' }} />
-            Tahunan
-          </span>
-          <span className="flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: '#DC2626' }} />
-            Terlarang
-          </span>
-          <span className="flex items-center gap-1">
-            <span className="h-2.5 w-2.5 rounded" style={{ backgroundColor: NAVY }} />
-            Dzikir Penuh
-          </span>
+        {/* 2B. Keterangan Warna & Simbol yang Jelas dan Terstruktur */}
+        <div className="mt-4 border-t border-gray-100 pt-3">
+          <p className="text-xs font-extrabold" style={{ color: NAVY }}>
+            Keterangan Warna &amp; Penanda Kalender
+          </p>
+          <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2">
+            {COLOR_LEGEND_ITEMS.map((item) => (
+              <div key={item.title} className="flex items-center gap-2">
+                <span
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[9px] font-black shadow-xs"
+                  style={{
+                    backgroundColor: item.color,
+                    color: item.textColor ?? '#FFFFFF',
+                  }}
+                >
+                  14
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-[11px] font-extrabold leading-tight text-gray-800">
+                    {item.title}
+                  </p>
+                  <p className="truncate text-[10px] leading-tight text-gray-500">{item.desc}</p>
+                </div>
+              </div>
+            ))}
+            {hasRamadhanInMonth && (
+              <div className="flex items-center gap-2">
+                <span
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[9px] font-black text-white shadow-xs"
+                  style={{ backgroundColor: '#4F46E5' }}
+                >
+                  14
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-[11px] font-extrabold leading-tight text-gray-800">
+                    Puasa Ramadhan
+                  </p>
+                  <p className="truncate text-[10px] leading-tight text-gray-500">
+                    Puasa wajib sebulan penuh
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+          <p className="mt-2.5 text-[10px] leading-relaxed text-gray-500">
+            <span className="font-bold text-gray-700">Catatan simbol:</span> Angka kecil (mis.{' '}
+            <b>14 H</b>) adalah tanggal Hijriyah · Tanda <b>+</b> berarti dua puasa sunnah bersamaan ·
+            Titik emas di pojok kiri menandakan dzikir tercatat · Centang hijau menandakan puasa selesai.
+          </p>
         </div>
 
-        {/* 3. Selected Date Detail Panel (hairline divider, no nested boxes) */}
-        <div ref={detailRef} className="mt-4 border-t border-gray-100 pt-4">
-          <div className="flex items-start justify-between gap-2">
+        {/* 3. Selected Date Detail Panel (bold status banner + complete info) */}
+        <div ref={detailRef} className="mt-4 border-t border-gray-200 pt-4">
+          <div
+            className="flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-white"
+            style={{ backgroundColor: detailStatusColor }}
+          >
+            <span className="text-xs font-extrabold">{detailStatusTitle}</span>
+            <span className="text-[11px] font-bold opacity-95">
+              {selectedFasting.hijri.day} {selectedFasting.hijri.monthName}{' '}
+              {selectedFasting.hijri.year} H
+            </span>
+          </div>
+
+          <div className="mt-3 flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <p className="text-[11px] font-semibold text-gray-400">Detail Tanggal Terpilih</p>
-              <p className="mt-0.5 text-sm font-extrabold" style={{ color: NAVY }}>
+              <p className="text-sm font-extrabold" style={{ color: NAVY }}>
                 {FULL_DATE_FMT.format(selectedDate)}
               </p>
-              <p className="text-xs font-semibold" style={{ color: '#9B7510' }}>
-                {selectedFasting.hijri.day} {selectedFasting.hijri.monthName}{' '}
-                {selectedFasting.hijri.year} H
-              </p>
+              {!isSelectedFuture && (
+                <p className="mt-0.5 text-[11px] text-gray-600">
+                  Status Dzikir:{' '}
+                  <span
+                    className="font-bold"
+                    style={{ color: selectedDzikir.pagi ? '#059669' : '#6b7280' }}
+                  >
+                    Pagi {selectedDzikir.pagi ? 'Selesai' : 'Belum'}
+                  </span>
+                  <span aria-hidden="true"> · </span>
+                  <span
+                    className="font-bold"
+                    style={{ color: selectedDzikir.petang ? '#059669' : '#6b7280' }}
+                  >
+                    Petang {selectedDzikir.petang ? 'Selesai' : 'Belum'}
+                  </span>
+                </p>
+              )}
             </div>
-            <div className="shrink-0 text-right text-[11px] tabular-nums text-gray-500">
+            <div className="shrink-0 text-right text-[11px] tabular-nums text-gray-600">
               <p>
                 Imsak <b style={{ color: NAVY }}>{formatClock(selectedTimes.imsak)}</b>
               </p>
               <p>
-                Buka <b style={{ color: NAVY }}>{formatClock(selectedTimes.maghrib)}</b>
+                Buka <b style={{ color: '#059669' }}>{formatClock(selectedTimes.maghrib)}</b>
               </p>
             </div>
           </div>
-
-          {!isSelectedFuture && (
-            <p className="mt-2 text-[11px] text-gray-500">
-              Dzikir:{' '}
-              <span className="font-semibold" style={{ color: selectedDzikir.pagi ? '#16A34A' : '#6b7280' }}>
-                Pagi {selectedDzikir.pagi ? 'Selesai' : 'Belum'}
-              </span>
-              <span aria-hidden="true"> · </span>
-              <span className="font-semibold" style={{ color: selectedDzikir.petang ? '#16A34A' : '#6b7280' }}>
-                Petang {selectedDzikir.petang ? 'Selesai' : 'Belum'}
-              </span>
-            </p>
-          )}
 
           {selectedFasting.items.length > 0 ? (
             <div className="mt-3 divide-y divide-gray-100">
@@ -559,7 +665,7 @@ export function KalenderPuasaSection({
                       <div className="min-w-0 flex-1">
                         <p className="flex items-center gap-1.5 text-xs font-extrabold" style={{ color: item.color }}>
                           <span
-                            className="h-2 w-2 shrink-0 rounded-full"
+                            className="h-2.5 w-2.5 shrink-0 rounded-full"
                             style={{ backgroundColor: item.color }}
                           />
                           <span>{item.name}</span>
@@ -573,7 +679,7 @@ export function KalenderPuasaSection({
                           type="button"
                           onClick={() => setShowNiatId(niatOpen ? null : item.id)}
                           className="shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition-colors"
-                          style={{ backgroundColor: `${NAVY}10`, color: NAVY }}
+                          style={{ backgroundColor: `${NAVY}12`, color: NAVY }}
                         >
                           {niatOpen ? 'Tutup Niat' : 'Baca Niat'}
                         </button>
@@ -600,8 +706,8 @@ export function KalenderPuasaSection({
               })}
             </div>
           ) : (
-            <p className="mt-3 text-xs text-gray-500">
-              Tidak ada jadwal puasa sunnah khusus pada tanggal ini. Puasa sunnah Daud atau qadha tetap boleh diniatkan bila tidak bertepatan dengan hari terlarang.
+            <p className="mt-3 text-xs leading-relaxed text-gray-600">
+              Tidak ada jadwal puasa sunnah khusus pada tanggal ini. Puasa sunnah Daud atau qadha tetap boleh diniatkan selama bukan pada hari terlarang.
             </p>
           )}
 
@@ -654,10 +760,10 @@ export function KalenderPuasaSection({
             {FASTING_GUIDE_SUMMARY.map((g) => (
               <div key={g.title} className="py-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-bold" style={{ color: g.color }}>
+                  <p className="text-xs font-extrabold" style={{ color: g.color }}>
                     {g.title}
                   </p>
-                  <span className="text-[10px] font-semibold text-gray-400">{g.timing}</span>
+                  <span className="text-[10px] font-semibold text-gray-500">{g.timing}</span>
                 </div>
                 <p className="mt-0.5 text-[11px] leading-relaxed text-gray-600">{g.note}</p>
               </div>
@@ -667,7 +773,8 @@ export function KalenderPuasaSection({
 
         {monthAgenda.length === 0 ? (
           <p className="mt-3 py-4 text-center text-xs text-gray-400">
-            Tidak ada jadwal untuk filter ini pada bulan {calMonth.toLocaleDateString('id-ID', { month: 'long' })}.
+            Tidak ada jadwal untuk filter ini pada bulan{' '}
+            {calMonth.toLocaleDateString('id-ID', { month: 'long' })}.
           </p>
         ) : (
           <div className="mt-3 divide-y divide-gray-100">
@@ -680,19 +787,19 @@ export function KalenderPuasaSection({
                   type="button"
                   onClick={() => selectAndScrollToDetail(c.date)}
                   className="flex min-h-[56px] w-full items-center gap-3 py-2.5 text-left transition-colors active:bg-gray-50"
-                  style={isSelected ? { backgroundColor: `${GOLD}14` } : undefined}
+                  style={isSelected ? { backgroundColor: `${GOLD}18` } : undefined}
                 >
                   <div
                     className="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-xl text-white"
                     style={{ backgroundColor: primary?.color ?? NAVY }}
                   >
                     <span className="text-xs font-black leading-none tabular-nums">{c.day}</span>
-                    <span className="mt-0.5 text-[9px] font-semibold leading-none opacity-85">
+                    <span className="mt-0.5 text-[9px] font-semibold leading-none opacity-90">
                       {c.date.toLocaleDateString('id-ID', { weekday: 'short' })}
                     </span>
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs font-bold" style={{ color: NAVY }}>
+                    <p className="truncate text-xs font-extrabold" style={{ color: NAVY }}>
                       {c.fasting.items.map((i) => i.shortLabel).join(' + ')}
                     </p>
                     <p className="mt-0.5 truncate text-[11px] text-gray-500">
