@@ -52,6 +52,7 @@ let playbackSpeed = (() => {
 const audioEl = typeof Audio !== 'undefined' ? new Audio() : ({} as HTMLAudioElement);
 if (typeof Audio !== 'undefined') {
   audioEl.preload = 'auto';
+  audioEl.volume = getStoredVolume();
 }
 
 function emit(): void {
@@ -75,14 +76,25 @@ export function getAudioState(): AudioPlayerState {
 }
 
 export function getStoredVolume(): number {
-  const val = Number(localStorage.getItem(VOLUME_STORAGE_KEY));
-  return Number.isFinite(val) && val >= 0 && val <= 1 ? val : 1;
+  if (typeof window === 'undefined') return 1;
+  try {
+    const raw = localStorage.getItem(VOLUME_STORAGE_KEY);
+    if (raw === null || raw.trim() === '') return 1;
+    const val = Number(raw);
+    return Number.isFinite(val) && val >= 0 && val <= 1 ? val : 1;
+  } catch {
+    return 1;
+  }
 }
 
 export function setAudioVolume(vol: number): void {
   const clamped = Math.max(0, Math.min(1, vol));
   audioEl.volume = clamped;
-  localStorage.setItem(VOLUME_STORAGE_KEY, String(clamped));
+  try {
+    localStorage.setItem(VOLUME_STORAGE_KEY, String(clamped));
+  } catch {
+    // ignore
+  }
 }
 
 export function setAudioSpeed(speed: number): void {
