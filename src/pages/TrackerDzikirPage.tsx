@@ -31,6 +31,7 @@ import {
   detectGpsLocation,
   formatClock,
   formatCountdown,
+  formatShortCityName,
   getAdzanSettings,
   getNextPrayerInfo,
   getPrayerTimes,
@@ -379,10 +380,11 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
             aria-label={`Lokasi waktu shalat: ${location.name}`}
             title={`Lokasi: ${location.name}`}
             onClick={() => setShowLocationPicker(true)}
-            className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold text-white/85 active:bg-white/10"
+            className="rounded-lg px-2 py-1.5 text-[11px] font-semibold text-white/90 active:bg-white/10"
           >
-            <i className="ri-map-pin-line" style={{ fontSize: 15, color: GOLD }} />
-            <span className="max-w-[64px] truncate">{location.name}</span>
+            <span className="block max-w-[78px] truncate whitespace-nowrap">
+              {formatShortCityName(location)}
+            </span>
           </button>
           <button
             type="button"

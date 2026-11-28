@@ -213,6 +213,56 @@ export function findNearestCity(lat: number, lng: number): UserLocation {
   return best;
 }
 
+const CITY_ABBREVIATIONS: Record<string, string> = {
+  'jakarta selatan': 'Jaksel',
+  'jakarta pusat': 'Jakpus',
+  'jakarta barat': 'Jakbar',
+  'jakarta timur': 'Jaktim',
+  'jakarta utara': 'Jakut',
+  'tangerang selatan': 'Tangsel',
+  'yogyakarta': 'Yogya',
+  'di yogyakarta': 'Yogya',
+  'daerah istimewa yogyakarta': 'Yogya',
+  'banda aceh': 'B. Aceh',
+  'bandar lampung': 'B. Lampung',
+  'balikpapan': 'Bpn',
+  'banjarmasin': 'Bjm',
+  'pekanbaru': 'Pku',
+  'palembang': 'Plg',
+  'tasikmalaya': 'Tasik',
+  'purwokerto': 'Pwt',
+  'probolinggo': 'Probolinggo',
+  'tanjung pinang': 'Tj. Pinang',
+  'pangkal pinang': 'P. Pinang',
+};
+
+export function formatShortCityName(loc: UserLocation): string {
+  let raw = (loc.name || '').trim();
+  if (!raw || /^GPS\s+[-.\d]/i.test(raw)) {
+    raw = findNearestCity(loc.lat, loc.lng).name;
+  }
+  raw = raw
+    .replace(/\s*\(GPS\)\s*$/i, '')
+    .replace(/^(Kota|Kabupaten|Kab\.?)\s+/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const lower = raw.toLowerCase();
+  if (CITY_ABBREVIATIONS[lower]) {
+    return CITY_ABBREVIATIONS[lower];
+  }
+  if (raw.length <= 10) {
+    return raw;
+  }
+  const parts = raw.split(' ');
+  if (parts.length >= 2) {
+    const shortened = `${parts[0][0]}. ${parts.slice(1).join(' ')}`;
+    if (shortened.length <= 10) return shortened;
+    return `${parts[0][0]}. ${parts[1].slice(0, 7)}`;
+  }
+  return `${raw.slice(0, 8)}…`;
+}
+
 async function resolveGpsPlaceName(lat: number, lng: number): Promise<string> {
   try {
     const res = await fetch(
