@@ -32,6 +32,13 @@ export function DzikirMenuPage() {
       to: '/tasbih',
       gradient: 'linear-gradient(135deg, #E8B930, #C99A18)',
     },
+    {
+      title: 'Jadwal Sholat & Adzan',
+      desc: 'Waktu sholat GPS, notifikasi popup adzan & pengaturan suara',
+      icon: 'ri-ancient-pavilion-line',
+      to: '/jadwal-sholat',
+      gradient: 'linear-gradient(135deg, #1E3A5F, #0F233D)',
+    },
   ];
 
   return (

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
+import { AdzanSettingsSheet } from '../components/AdzanSettingsSheet';
 import { DatePickerSheet } from '../components/DatePickerSheet';
 import { MisykatIcon } from '../components/Icons';
 import { MisiDzikirCard } from '../components/MisiDzikirCard';
@@ -25,10 +26,17 @@ import {
 } from '../utils/dzikirStorage';
 import { fetchCommunityStats, type CommunityStats } from '../utils/misykatApi';
 import {
+  INDONESIAN_CITIES,
+  detectGpsLocation,
   formatClock,
+  formatCountdown,
+  getAdzanSettings,
+  getNextPrayerInfo,
   getPrayerTimes,
   getStoredLocation,
   saveLocation,
+  subscribeAdzanSettings,
+  subscribeLocationChange,
   toDateKey,
   type UserLocation,
 } from '../utils/prayerAndHijri';
@@ -159,8 +167,11 @@ export function TrackerDzikirPage() {
   const [selectedDate, setSelectedDate] = useState(() => new Date());
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showLocationPicker, setShowLocationPicker] = useState(false);
+  const [showAdzanSettings, setShowAdzanSettings] = useState(false);
   const [showInstallSheet, setShowInstallSheet] = useState(false);
   const [location, setLocation] = useState<UserLocation>(() => getStoredLocation());
+  const [adzanSettings, setAdzanSettings] = useState(() => getAdzanSettings());
+  const [nowTick, setNowTick] = useState(() => new Date());
   const [refreshTick, setRefreshTick] = useState(0);
   const [tourOpen, setTourOpen] = useState(false);
 
@@ -180,7 +191,15 @@ export function TrackerDzikirPage() {
     };
     sync();
     window.addEventListener('focus', sync);
-    return () => window.removeEventListener('focus', sync);
+    const uLoc = subscribeLocationChange(() => setLocation(getStoredLocation()));
+    const uSet = subscribeAdzanSettings(() => setAdzanSettings(getAdzanSettings()));
+    const clockTimer = window.setInterval(() => setNowTick(new Date()), 1000);
+    return () => {
+      window.removeEventListener('focus', sync);
+      uLoc();
+      uSet();
+      window.clearInterval(clockTimer);
+    };
   }, []);
 
   const shiftDate = (delta: number) => {
@@ -210,7 +229,7 @@ export function TrackerDzikirPage() {
   }, [selectedDate, isToday, pagiProgress, petangProgress, refreshTick]);
 
   const cards = useMemo(() => {
-    const times = getPrayerTimes(location.lat, location.lng, selectedDate);
+    const times = getPrayerTimes(location.lat, location.lng, selectedDate, adzanSettings);
     return [
       {
         kind: 'pagi' as DzikirKind,
@@ -237,7 +256,12 @@ export function TrackerDzikirPage() {
         to: '/dzikir/petang',
       },
     ];
-  }, [selectedDate, progressForView, location]);
+  }, [selectedDate, progressForView, location, adzanSettings]);
+
+  const nextPrayer = useMemo(
+    () => getNextPrayerInfo(location, nowTick, adzanSettings),
+    [location, nowTick, adzanSettings]
+  );
 
   const totalPct = Math.round(((progressForView.pagi + progressForView.petang) / 2) * 100);
 
@@ -495,6 +519,57 @@ export function TrackerDzikirPage() {
                   </p>
                 )}
               </div>
+
+              {isToday && (
+                <div className="mt-3 flex items-center gap-2 rounded-2xl bg-white px-3.5 py-2.5 shadow-sm">
+                  <button
+                    type="button"
+                    onClick={() => navigate('/jadwal-sholat')}
+                    className="flex min-w-0 flex-1 items-center gap-2.5 text-left active:opacity-80"
+                  >
+                    <span
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+                      style={{ backgroundColor: `${NAVY}12` }}
+                    >
+                      <MisykatIcon name="ri-ancient-pavilion-line" size={18} color={NAVY} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-1.5 text-[11px] font-bold" style={{ color: NAVY }}>
+                        <span>Menuju {nextPrayer.next.label}</span>
+                        <span className="tabular-nums" style={{ color: '#9B7510' }}>
+                          {formatClock(nextPrayer.next.time)}
+                        </span>
+                        <span className="text-[10px] font-semibold tabular-nums text-gray-400">
+                          (−{formatCountdown(nextPrayer.remainingMs)})
+                        </span>
+                      </span>
+                      <span className="mt-0.5 flex items-center gap-1.5 truncate text-[10px] text-gray-500">
+                        <i
+                          className={
+                            adzanSettings.enabled
+                              ? 'ri-notification-3-fill'
+                              : 'ri-notification-off-line'
+                          }
+                          style={{ color: adzanSettings.enabled ? '#16A34A' : '#9ca3af' }}
+                        />
+                        <span className="truncate">
+                          {adzanSettings.enabled ? 'Adzan aktif' : 'Adzan nonaktif'} · {location.name}
+                        </span>
+                      </span>
+                    </span>
+                    <i className="ri-arrow-right-s-line shrink-0 text-gray-400" style={{ fontSize: 18 }} />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Setting Adzan & Lokasi GPS"
+                    title="Setting Adzan & Lokasi GPS"
+                    onClick={() => setShowAdzanSettings(true)}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gray-100 text-gray-600 active:scale-95"
+                  >
+                    <i className="ri-settings-3-line" style={{ fontSize: 16, color: NAVY }} />
+                  </button>
+                </div>
+              )}
 
               {isToday && community && (
                 <div
@@ -1069,6 +1144,7 @@ export function TrackerDzikirPage() {
       )}
 
       <TrackerFab current="dzikir" />
+      <AdzanSettingsSheet open={showAdzanSettings} onClose={() => setShowAdzanSettings(false)} />
       <PWAInstallSheet open={showInstallSheet} onClose={() => setShowInstallSheet(false)} />
       <CoachTour
         id="tour:dzikir"
@@ -1092,27 +1168,16 @@ function LocationPickerSheet({
   const sheet = useSheetDrag(true, onClose);
   const [locating, setLocating] = useState(false);
 
-  const handleGps = () => {
-    if (!navigator.geolocation) {
-      showToast('GPS tidak tersedia', 'Pilih kota secara manual di bawah ini.');
-      return;
-    }
+  const handleGps = async () => {
     setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLocating(false);
-        onSelect({
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-          name: 'Lokasi GPS',
-        });
-      },
-      () => {
-        setLocating(false);
-        showToast('Izin lokasi ditolak', 'Pilih kota secara manual di bawah ini.');
-      },
-      { timeout: 6000 }
-    );
+    try {
+      const loc = await detectGpsLocation();
+      onSelect(loc);
+    } catch {
+      showToast('Izin lokasi ditolak / GPS gagal', 'Pilih kota secara manual di bawah ini.');
+    } finally {
+      setLocating(false);
+    }
   };
 
   return createPortal(
@@ -1132,14 +1197,14 @@ function LocationPickerSheet({
             Pilih Lokasi Jadwal Shalat
           </p>
           <p className="mt-0.5 text-xs text-gray-500">
-            Menentukan rentang waktu Subuh–terbit & Asar–maghrib.
+            Menentukan jadwal sholat, waktu adzan, dan rentang dzikir pagi–petang.
           </p>
         </div>
 
         <button
           type="button"
           disabled={locating}
-          onClick={handleGps}
+          onClick={() => void handleGps()}
           className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-bold text-white disabled:opacity-60"
           style={{ backgroundColor: NAVY }}
         >
@@ -1147,17 +1212,17 @@ function LocationPickerSheet({
             className={locating ? 'ri-loader-4-line animate-spin' : 'ri-crosshair-2-line'}
             style={{ fontSize: 16 }}
           />
-          {locating ? 'Mencari koordinat…' : 'Gunakan Lokasi Perangkat (GPS)'}
+          {locating ? 'Mencari koordinat GPS…' : 'Gunakan Lokasi Perangkat (GPS)'}
         </button>
 
         <div className="mt-3 grid grid-cols-2 gap-2">
-          {CITIES.map((c) => {
+          {(CITIES.length ? CITIES : INDONESIAN_CITIES).map((c) => {
             const active = current.name === c.name;
             return (
               <button
                 key={c.name}
                 type="button"
-                onClick={() => onSelect(c)}
+                onClick={() => onSelect({ ...c, source: 'city' })}
                 className="flex items-center justify-between rounded-xl border px-3 py-2.5 text-left text-xs font-semibold"
                 style={
                   active

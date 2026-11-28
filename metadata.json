@@ -1,6 +1,6 @@
 {
   "name": "Misykat — Tracker Dzikir Pagi & Petang",
   "description": "Tracker Dzikir Pagi & Petang Misykat lengkap dengan bacaan Arab, latin, terjemahan, keutamaan, penghitung otomatis, mode fokus, mode saku, audio murottal, video bacaan, tasbih digital, misi dzikir, dan kalender konsistensi.",
-  "requestFramePermissions": [],
+  "requestFramePermissions": ["geolocation"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

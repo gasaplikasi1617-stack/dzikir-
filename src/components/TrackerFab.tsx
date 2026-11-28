@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { GOLD, NAVY } from '../data/dzikirMeta';
-import { IconDzikir, IconMoonClear, IconSun, IconTasbihBead } from './Icons';
+import { IconDzikir, IconMoonClear, IconShalat, IconSun, IconTasbihBead } from './Icons';
 import { PWAInstallSheet } from './PWAInstallSheet';
 
 const QUICK_MENU_ITEMS = [
+  { id: 'jadwal-sholat', label: 'Jadwal Sholat & Adzan', to: '/jadwal-sholat', Icon: IconShalat },
   { id: 'dzikir-pagi', label: 'Dzikir Pagi', to: '/dzikir/pagi', Icon: IconSun },
   { id: 'dzikir-petang', label: 'Dzikir Petang', to: '/dzikir/petang', Icon: IconMoonClear },
   { id: 'tasbih', label: 'Tasbih Digital', to: '/tasbih', Icon: IconTasbihBead },
