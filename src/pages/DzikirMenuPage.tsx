@@ -1,10 +1,15 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MisykatIcon } from '../components/Icons';
 import { PageShell } from '../components/PageShell';
+import { PWAInstallSheet } from '../components/PWAInstallSheet';
 import { DZIKIR_PAGI, DZIKIR_PETANG } from '../data/dzikirData';
+import { GOLD, NAVY } from '../data/dzikirMeta';
 
 export function DzikirMenuPage() {
   const navigate = useNavigate();
+  const [installOpen, setInstallOpen] = useState(false);
+
   const items = [
     {
       title: 'Dzikir Pagi',
@@ -50,7 +55,37 @@ export function DzikirMenuPage() {
             <i className="ri-arrow-right-s-line" style={{ fontSize: 24 }} />
           </button>
         ))}
+
+        <button
+          type="button"
+          onClick={() => setInstallOpen(true)}
+          className="flex w-full items-center rounded-2xl border bg-white p-4 text-left shadow-sm active:scale-[0.99]"
+          style={{ borderColor: 'rgba(30,58,95,0.14)' }}
+        >
+          <img
+            src="/pwa-192x192.png"
+            alt=""
+            className="h-12 w-12 shrink-0 rounded-xl border border-gray-200 object-cover"
+          />
+          <span className="ml-3.5 flex-1">
+            <span className="flex items-center gap-1.5 text-sm font-extrabold" style={{ color: NAVY }}>
+              Instal Aplikasi Android (PWA)
+              <span
+                className="rounded-full px-2 py-0.5 text-[10px] font-bold"
+                style={{ backgroundColor: `${GOLD}33`, color: '#9B7510' }}
+              >
+                Panduan
+              </span>
+            </span>
+            <span className="mt-0.5 block text-xs text-gray-500">
+              Cara pasang Pengingat Dzikir di layar utama Android &amp; akses offline
+            </span>
+          </span>
+          <i className="ri-arrow-right-s-line text-gray-400" style={{ fontSize: 22 }} />
+        </button>
       </div>
+
+      <PWAInstallSheet open={installOpen} onClose={() => setInstallOpen(false)} />
     </PageShell>
   );
 }

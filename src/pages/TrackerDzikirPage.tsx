@@ -5,6 +5,7 @@ import { DatePickerSheet } from '../components/DatePickerSheet';
 import { MisykatIcon } from '../components/Icons';
 import { MisiDzikirCard } from '../components/MisiDzikirCard';
 import { PageShell, SegmentedTabs } from '../components/PageShell';
+import { PWAInstallButton, PWAInstallSheet } from '../components/PWAInstallSheet';
 import { CoachTour, TrackerFab, type CoachStep } from '../components/TrackerFab';
 import { DZIKIR_PAGI, DZIKIR_PETANG } from '../data/dzikirData';
 import { GOLD, NAVY } from '../data/dzikirMeta';
@@ -158,6 +159,7 @@ export function TrackerDzikirPage() {
   const [selectedDate, setSelectedDate] = useState(() => new Date());
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showLocationPicker, setShowLocationPicker] = useState(false);
+  const [showInstallSheet, setShowInstallSheet] = useState(false);
   const [location, setLocation] = useState<UserLocation>(() => getStoredLocation());
   const [refreshTick, setRefreshTick] = useState(0);
   const [tourOpen, setTourOpen] = useState(false);
@@ -366,10 +368,11 @@ export function TrackerDzikirPage() {
 
   return (
     <PageShell
-      title="Tracker Dzikir"
+      title="Pengingat Dzikir"
       color={NAVY}
       bgClass="bg-gray-100"
       hideBack
+      leftAction={<PWAInstallButton onOpenMenu={() => setShowInstallSheet(true)} />}
       actions={
         <div className="flex items-center">
           <button
@@ -384,7 +387,7 @@ export function TrackerDzikirPage() {
           </button>
           <button
             type="button"
-            aria-label="Panduan tracker dzikir"
+            aria-label="Panduan pengingat dzikir"
             title="Panduan"
             onClick={() => setTourOpen(true)}
             className="p-2 text-white/85 active:bg-white/10"
@@ -500,7 +503,7 @@ export function TrackerDzikirPage() {
                 >
                   <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-gray-400">
                     <i className="ri-group-line" style={{ fontSize: 12, color: NAVY }} />
-                    Seluruh pengguna Misykat hari ini
+                    Seluruh pengguna hari ini
                   </p>
                   <div className="mt-1.5 grid grid-cols-2 gap-2">
                     {(() => {
@@ -1066,6 +1069,7 @@ export function TrackerDzikirPage() {
       )}
 
       <TrackerFab current="dzikir" />
+      <PWAInstallSheet open={showInstallSheet} onClose={() => setShowInstallSheet(false)} />
       <CoachTour
         id="tour:dzikir"
         steps={COACH_STEPS}

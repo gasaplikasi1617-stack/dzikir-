@@ -8,6 +8,7 @@ export function PageShell({
   children,
   color = NAVY,
   actions,
+  leftAction,
   bgClass = 'bg-gray-100',
   onBack,
   hideBack = false,
@@ -16,6 +17,7 @@ export function PageShell({
   children: React.ReactNode;
   color?: string;
   actions?: React.ReactNode;
+  leftAction?: React.ReactNode;
   bgClass?: string;
   onBack?: () => void;
   hideBack?: boolean;
@@ -25,13 +27,13 @@ export function PageShell({
   return (
     <div className={`flex h-full flex-col ${bgClass}`}>
       <header
-        className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center px-1 pb-2 text-white"
+        className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center px-2 pb-2 text-white"
         style={{
           backgroundColor: color,
           paddingTop: 'calc(env(safe-area-inset-top, 0px) + 8px)',
         }}
       >
-        <div className="flex justify-start">
+        <div className="flex items-center justify-start">
           {!hideBack ? (
             <button
               type="button"
@@ -41,6 +43,8 @@ export function PageShell({
             >
               <i className="ri-arrow-left-line" style={{ fontSize: 22 }} />
             </button>
+          ) : leftAction ? (
+            leftAction
           ) : (
             <span className="w-9" />
           )}

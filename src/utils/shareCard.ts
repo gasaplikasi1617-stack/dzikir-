@@ -94,7 +94,7 @@ async function generateAchievementImage(input: ShareCardInput): Promise<string> 
   ctx.textAlign = 'center';
   ctx.fillStyle = GOLD;
   ctx.font = 'bold 30px system-ui, sans-serif';
-  ctx.fillText('M I S Y K A T', w / 2, 248);
+  ctx.fillText('P E N G I N G A T   D Z I K I R', w / 2, 248);
 
   ctx.fillStyle = 'rgba(255,255,255,0.70)';
   ctx.font = 'bold 32px system-ui, sans-serif';
@@ -153,11 +153,11 @@ async function generateAchievementImage(input: ShareCardInput): Promise<string> 
 
   ctx.fillStyle = 'rgba(255,255,255,0.92)';
   ctx.font = 'bold 38px system-ui, sans-serif';
-  ctx.fillText('misykat.org', w / 2, 1222);
+  ctx.fillText('Pengingat Dzikir', w / 2, 1222);
 
   ctx.fillStyle = 'rgba(255,255,255,0.45)';
   ctx.font = '600 25px system-ui, sans-serif';
-  ctx.fillText('Misykat · Jurnal & Tracker Ibadah Harian Muslim', w / 2, 1268);
+  ctx.fillText('Jurnal & Pengingat Ibadah Harian Muslim', w / 2, 1268);
 
   return canvas.toDataURL('image/png');
 }
@@ -166,7 +166,7 @@ function buildCaption(input: ShareCardInput): string {
   const headline = input.bothDone
     ? 'Dzikir pagi & petang hari ini lengkap'
     : `${input.title} hari ini selesai`;
-  return `*Alhamdulillah, ${headline}*\n${DATE_FMT.format(new Date())} · ${formatHijriDate(new Date())}\n\n${input.bacaan} bacaan · ${input.hitungan} hitungan · ${input.streak} hari beruntun\n\nJaga dzikir pagi & petangmu bersama Misykat.\nhttps://misykat.org`;
+  return `*Alhamdulillah, ${headline}*\n${DATE_FMT.format(new Date())} · ${formatHijriDate(new Date())}\n\n${input.bacaan} bacaan · ${input.hitungan} hitungan · ${input.streak} hari beruntun\n\nJaga dzikir pagi & petangmu dengan Pengingat Dzikir.`;
 }
 
 export async function shareAchievement(input: ShareCardInput): Promise<boolean> {
@@ -175,9 +175,9 @@ export async function shareAchievement(input: ShareCardInput): Promise<boolean> 
 
   try {
     const blob = await (await fetch(dataUrl)).blob();
-    const file = new File([blob], 'misykat-dzikir.png', { type: 'image/png' });
+    const file = new File([blob], 'pengingat-dzikir.png', { type: 'image/png' });
     if (navigator.canShare?.({ files: [file] })) {
-      await navigator.share({ files: [file], text, title: 'Misykat' });
+      await navigator.share({ files: [file], text, title: 'Pengingat Dzikir' });
       return true;
     }
   } catch {

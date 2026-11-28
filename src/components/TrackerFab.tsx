@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { GOLD, NAVY } from '../data/dzikirMeta';
 import { IconDzikir, IconMoonClear, IconSun, IconTasbihBead } from './Icons';
+import { PWAInstallSheet } from './PWAInstallSheet';
 
 const QUICK_MENU_ITEMS = [
   { id: 'dzikir-pagi', label: 'Dzikir Pagi', to: '/dzikir/pagi', Icon: IconSun },
@@ -15,6 +16,7 @@ export function TrackerFab({ current = 'dzikir' }: { current?: string }) {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [popping, setPopping] = useState(false);
+  const [installOpen, setInstallOpen] = useState(false);
 
   const toggle = () => {
     navigator.vibrate?.(10);
@@ -44,6 +46,27 @@ export function TrackerFab({ current = 'dzikir' }: { current?: string }) {
             right: 'max(20px, calc(50vw - 195px))',
           }}
         >
+          <button
+            type="button"
+            onClick={() => {
+              navigator.vibrate?.(10);
+              setOpen(false);
+              setInstallOpen(true);
+            }}
+            className="dial-item flex items-center gap-2.5 rounded-full bg-white py-2 pl-4 pr-2 shadow-lg active:scale-95"
+            style={{ animationDelay: `${items.length * 55}ms` }}
+          >
+            <span className="text-xs font-bold" style={{ color: NAVY }}>
+              Instal Aplikasi (Android)
+            </span>
+            <span
+              className="flex h-8 w-8 items-center justify-center rounded-full"
+              style={{ background: 'linear-gradient(135deg, #2E5580, #1E3A5F)' }}
+            >
+              <i className="ri-smartphone-line" style={{ fontSize: 16, color: GOLD }} />
+            </span>
+          </button>
+
           {items.map((item, idx) => (
             <button
               key={item.id}
@@ -94,6 +117,8 @@ export function TrackerFab({ current = 'dzikir' }: { current?: string }) {
           }}
         />
       </button>
+
+      <PWAInstallSheet open={installOpen} onClose={() => setInstallOpen(false)} />
     </>
   );
 }
