@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AdzanSettingsSheet } from '../components/AdzanSettingsSheet';
 import { DatePickerSheet } from '../components/DatePickerSheet';
 import { MisykatIcon } from '../components/Icons';
+import { KalenderPuasaSection } from '../components/KalenderPuasaSection';
 import { MisiDzikirCard } from '../components/MisiDzikirCard';
 import { PageShell, SegmentedTabs } from '../components/PageShell';
 import { PWAInstallButton, PWAInstallSheet } from '../components/PWAInstallSheet';
@@ -41,6 +42,7 @@ import {
   type UserLocation,
 } from '../utils/prayerAndHijri';
 import { useSheetDrag } from '../utils/sheetDrag';
+import { getNextSunnahFast } from '../utils/sunnahFasting';
 
 const FULL_DATE_FMT = new Intl.DateTimeFormat('id-ID', {
   weekday: 'long',
@@ -159,9 +161,11 @@ const COACH_STEPS: CoachStep[] = [
   },
 ];
 
-export function TrackerDzikirPage() {
+export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
   const navigate = useNavigate();
-  const [tab, setTab] = useState(0);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const resolvedInitialTab = searchParams.get('tab') === 'kalender' ? 1 : initialTab;
+  const [tab, setTab] = useState(resolvedInitialTab);
   const [pagiProgress, setPagiProgress] = useState(0);
   const [petangProgress, setPetangProgress] = useState(0);
   const [selectedDate, setSelectedDate] = useState(() => new Date());
@@ -174,6 +178,21 @@ export function TrackerDzikirPage() {
   const [nowTick, setNowTick] = useState(() => new Date());
   const [refreshTick, setRefreshTick] = useState(0);
   const [tourOpen, setTourOpen] = useState(false);
+
+  useEffect(() => {
+    const paramTab = searchParams.get('tab');
+    if (paramTab === 'kalender') setTab(1);
+    else if (initialTab === 1) setTab(1);
+  }, [searchParams, initialTab]);
+
+  const handleTabChange = (nextTab: number) => {
+    setTab(nextTab);
+    if (searchParams.get('tab')) {
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete('tab');
+      setSearchParams(nextParams, { replace: true });
+    }
+  };
 
   const isToday = toDateKey(selectedDate) === toDateKey(new Date());
 
@@ -344,51 +363,7 @@ export function TrackerDzikirPage() {
     } — jaga ${streakStats.current} hari beruntun`;
   })();
 
-  const [calMonth, setCalMonth] = useState(() => {
-    const d = new Date();
-    return new Date(d.getFullYear(), d.getMonth(), 1);
-  });
-
-  const calData = useMemo(() => {
-    const log = getDzikirDailyLog();
-    const year = calMonth.getFullYear();
-    const month = calMonth.getMonth();
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const offset = (calMonth.getDay() + 6) % 7;
-    const now = new Date();
-    const todayKey = toDateKey(now);
-    let full = 0;
-    let half = 0;
-    const cells: Array<{
-      day: number;
-      state: 'full' | 'half' | 'none';
-      isToday: boolean;
-      future: boolean;
-    }> = [];
-
-    for (let day = 1; day <= daysInMonth; day++) {
-      const cellDate = new Date(year, month, day);
-      const key = toDateKey(cellDate);
-      const entry = log[key];
-      const state: 'full' | 'half' | 'none' =
-        entry?.pagi && entry?.petang ? 'full' : entry?.pagi || entry?.petang ? 'half' : 'none';
-      if (state === 'full') full++;
-      else if (state === 'half') half++;
-      cells.push({
-        day,
-        state,
-        isToday: key === todayKey,
-        future: cellDate.getTime() > now.getTime(),
-      });
-    }
-
-    const isCurrentMonth = year === now.getFullYear() && month === now.getMonth();
-    return { offset, cells, full, half, isCurrentMonth };
-  }, [calMonth, pagiProgress, petangProgress, refreshTick]);
-
-  const shiftCalMonth = (delta: number) => {
-    setCalMonth((cur) => new Date(cur.getFullYear(), cur.getMonth() + delta, 1));
-  };
+  const upcomingSunnahFast = useMemo(() => getNextSunnahFast(new Date(), 'semua'), []);
 
   return (
     <PageShell
@@ -429,7 +404,7 @@ export function TrackerDzikirPage() {
               { title: 'Kalender', icon: 'ri-calendar-2-line' },
             ]}
             active={tab}
-            onChange={setTab}
+            onChange={handleTabChange}
           />
         </div>
 
@@ -569,6 +544,37 @@ export function TrackerDzikirPage() {
                     <i className="ri-settings-3-line" style={{ fontSize: 16, color: NAVY }} />
                   </button>
                 </div>
+              )}
+
+              {isToday && upcomingSunnahFast && upcomingSunnahFast.daysAhead <= 2 && (
+                <button
+                  type="button"
+                  onClick={() => handleTabChange(1)}
+                  className="mt-2.5 flex w-full items-center justify-between gap-2 rounded-2xl bg-white px-3.5 py-2.5 text-left shadow-sm active:scale-[0.99]"
+                >
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <span
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl"
+                      style={{ backgroundColor: 'rgba(13,148,136,0.12)', color: '#0D9488' }}
+                    >
+                      <i className="ri-moon-clear-line" style={{ fontSize: 17 }} />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-[11px] font-bold" style={{ color: NAVY }}>
+                        {upcomingSunnahFast.daysAhead === 0
+                          ? 'Hari ini: '
+                          : upcomingSunnahFast.daysAhead === 1
+                            ? 'Besok: '
+                            : '2 hari lagi: '}
+                        {upcomingSunnahFast.info.items.map((i) => i.name).join(' + ')}
+                      </span>
+                      <span className="block truncate text-[10px] text-gray-500">
+                        {upcomingSunnahFast.info.hijri.day} {upcomingSunnahFast.info.hijri.monthName} · Ketuk untuk jadwal &amp; niat
+                      </span>
+                    </span>
+                  </span>
+                  <i className="ri-arrow-right-s-line shrink-0 text-gray-400" style={{ fontSize: 18 }} />
+                </button>
               )}
 
               {isToday && community && (
@@ -1035,83 +1041,13 @@ export function TrackerDzikirPage() {
 
               <DurasiDzikirCard />
 
-              <div className="mt-4 rounded-2xl bg-white p-4 shadow-sm">
-                <div className="flex items-center gap-2">
-                  <i className="ri-calendar-2-line" style={{ fontSize: 20, color: NAVY }} />
-                  <p className="flex-1 text-base font-bold" style={{ color: NAVY }}>
-                    Kalender Dzikir
-                  </p>
-                  <button
-                    type="button"
-                    aria-label="Bulan sebelumnya"
-                    onClick={() => shiftCalMonth(-1)}
-                    className="flex h-8 w-8 items-center justify-center rounded-lg bg-gray-100 text-gray-600"
-                  >
-                    <i className="ri-arrow-left-s-line" style={{ fontSize: 18 }} />
-                  </button>
-                  <span className="w-[104px] text-center text-xs font-bold" style={{ color: NAVY }}>
-                    {calMonth.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label="Bulan berikutnya"
-                    disabled={calData.isCurrentMonth}
-                    onClick={() => shiftCalMonth(1)}
-                    className="flex h-8 w-8 items-center justify-center rounded-lg bg-gray-100 text-gray-600 disabled:opacity-35"
-                  >
-                    <i className="ri-arrow-right-s-line" style={{ fontSize: 18 }} />
-                  </button>
-                </div>
-
-                <p className="mt-2 text-[11px] text-gray-500">
-                  <span className="font-bold" style={{ color: NAVY }}>
-                    {calData.full}
-                  </span>{' '}
-                  hari lengkap ·{' '}
-                  <span className="font-bold" style={{ color: '#9B7510' }}>
-                    {calData.half}
-                  </span>{' '}
-                  hari sebagian
-                </p>
-
-                <div className="mt-3 grid grid-cols-7 gap-1">
-                  {['Sn', 'Sl', 'Rb', 'Km', 'Jm', 'Sb', 'Mg'].map((d) => (
-                    <span key={d} className="text-center text-[10px] font-semibold text-gray-400">
-                      {d}
-                    </span>
-                  ))}
-                  {Array.from({ length: calData.offset }, (_, idx) => (
-                    <span key={`pad-${idx}`} />
-                  ))}
-                  {calData.cells.map((c) => (
-                    <span
-                      key={c.day}
-                      className="flex h-9 items-center justify-center rounded-lg text-xs font-bold"
-                      style={{
-                        backgroundColor:
-                          c.state === 'full'
-                            ? NAVY
-                            : c.state === 'half'
-                              ? GOLD
-                              : c.future
-                                ? 'transparent'
-                                : '#f3f4f6',
-                        color:
-                          c.state === 'full'
-                            ? '#fff'
-                            : c.state === 'half'
-                              ? NAVY
-                              : c.future
-                                ? '#d1d5db'
-                                : '#6b7280',
-                        border: c.isToday ? `2px solid ${GOLD}` : undefined,
-                      }}
-                    >
-                      {c.day}
-                    </span>
-                  ))}
-                </div>
-              </div>
+              <KalenderPuasaSection
+                location={location}
+                adzanSettings={adzanSettings}
+                pagiProgress={pagiProgress}
+                petangProgress={petangProgress}
+                refreshTick={refreshTick}
+              />
             </>
           )}
 

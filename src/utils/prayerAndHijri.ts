@@ -466,7 +466,7 @@ export function toDateKey(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
-const HIJRI_MONTHS = [
+export const HIJRI_MONTHS = [
   'Muharram',
   'Safar',
   'Rabiul Awal',
@@ -480,6 +480,10 @@ const HIJRI_MONTHS = [
   'Dzulkaidah',
   'Dzulhijjah',
 ];
+
+export function getHijriMonthName(month: number): string {
+  return HIJRI_MONTHS[month - 1] ?? `Bulan ${month}`;
+}
 
 function getHijriOffset(): number {
   if (typeof window === 'undefined') return 0;
@@ -506,5 +510,5 @@ export function getHijriParts(date: Date = new Date()): { day: number; month: nu
 
 export function formatHijriDate(date: Date = new Date()): string {
   const { day, month, year } = getHijriParts(date);
-  return `${day} ${HIJRI_MONTHS[month - 1] ?? `Bulan ${month}`} ${year} H`;
+  return `${day} ${getHijriMonthName(month)} ${year} H`;
 }

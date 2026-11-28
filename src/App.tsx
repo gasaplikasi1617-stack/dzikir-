@@ -24,6 +24,7 @@ export default function App() {
           <Route path="/" element={<TrackerDzikirPage />} />
           <Route path="/tracker/dzikir" element={<TrackerDzikirPage />} />
           <Route path="/app/tracker/dzikir" element={<TrackerDzikirPage />} />
+          <Route path="/kalender" element={<TrackerDzikirPage initialTab={1} />} />
           <Route path="/jadwal-sholat" element={<JadwalSholatPage />} />
           <Route path="/dzikir" element={<DzikirMenuPage />} />
           <Route path="/dzikir/pagi" element={<DzikirIntroPage variant="pagi" />} />

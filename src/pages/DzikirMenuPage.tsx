@@ -39,6 +39,13 @@ export function DzikirMenuPage() {
       to: '/jadwal-sholat',
       gradient: 'linear-gradient(135deg, #1E3A5F, #0F233D)',
     },
+    {
+      title: 'Kalender & Puasa Sunnah',
+      desc: 'Jadwal Senin-Kamis, Ayyamul Bidh, Arafah, Asyura, Syawal & niat',
+      icon: 'ri-calendar-2-line',
+      to: '/kalender',
+      gradient: 'linear-gradient(135deg, #0D9488, #115E59)',
+    },
   ];
 
   return (
