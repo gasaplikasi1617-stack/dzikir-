@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 24 24">
+  <!-- Logo MISYKAT AX: ceruk cahaya (QS. An-Nur: 35) - lengkung ogee mihrab + alas cahaya + nyala pelita -->
+  <defs>
+    <linearGradient id="gf" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F6D96B"/><stop offset=".55" stop-color="#E8B930"/><stop offset="1" stop-color="#D29A14"/>
+    </linearGradient>
+  </defs>
+  <rect x="0.5" y="0.5" width="23" height="23" rx="6.5" fill="#1E3A5F"/>
+  <g transform="translate(12 12) scale(0.76) translate(-12 -12)">
+    <path d="M6.2 18.9v-6.5c0-3.5 1.8-5.8 4.2-7 .7-.35 1.1-.75 1.6-1.5.5.75.9 1.15 1.6 1.5 2.4 1.2 4.2 3.5 4.2 7v6.5" stroke="#FFFFFF" stroke-width="2.05" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <rect x="4" y="19.3" width="16" height="2.1" rx="1.05" fill="url(#gf)"/>
+    <path d="M12 9.3c1.7 1.95 2.55 3.2 2.55 4.55a2.55 2.55 0 1 1-5.1 0c0-1.35.85-2.6 2.55-4.55Z" fill="url(#gf)"/>
+  </g>
+</svg>

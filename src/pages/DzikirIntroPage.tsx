@@ -1,0 +1,293 @@
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { PageShell } from '../components/PageShell';
+import { DZIKIR_PAGI, DZIKIR_PETANG } from '../data/dzikirData';
+import { DZIKIR_BENEFITS, GOLD, NAVY, getAudioUrl } from '../data/dzikirMeta';
+import {
+  getAudioState,
+  pauseAudio,
+  playQueue,
+  playSingleAyah,
+  resumeAudio,
+  stopAudio,
+  subscribeAudioState,
+} from '../utils/audioPlayer';
+import {
+  getDzikirDailyLog,
+  getDzikirStreak,
+  hasResumedProgress,
+  type DzikirKind,
+} from '../utils/dzikirStorage';
+import {
+  getYouTubeId,
+  refreshYouTubeManifest,
+  subscribeYouTubeManifest,
+} from '../utils/misykatApi';
+import { DzikirReaderPage } from './DzikirReaderPage';
+
+const INTRO_AYAH_KEY = '30_17';
+
+export function DzikirIntroPage({ variant }: { variant: DzikirKind }) {
+  const navigate = useNavigate();
+  const routeLoc = useLocation();
+  const isPagi = variant === 'pagi';
+  const title = isPagi ? 'Dzikir Pagi' : 'Dzikir Petang';
+  const items = isPagi ? DZIKIR_PAGI : DZIKIR_PETANG;
+
+  const autoStart = Boolean((routeLoc.state as { start?: boolean } | null)?.start);
+  const [started, setStarted] = useState(autoStart);
+
+  useEffect(() => {
+    setStarted(autoStart);
+  }, [variant, autoStart]);
+
+  if (started) {
+    return <DzikirReaderPage key={title} title={title} items={items} />;
+  }
+
+  return <DzikirCover variant={variant} onStart={() => setStarted(true)} />;
+}
+
+function DzikirCover({
+  variant,
+  onStart,
+}: {
+  variant: DzikirKind;
+  onStart: () => void;
+}) {
+  const navigate = useNavigate();
+  const isPagi = variant === 'pagi';
+  const title = isPagi ? 'Dzikir Pagi' : 'Dzikir Petang';
+  const items = isPagi ? DZIKIR_PAGI : DZIKIR_PETANG;
+  const resumed = hasResumedProgress(title);
+
+  const [, setManifestTick] = useState(0);
+  useEffect(() => {
+    refreshYouTubeManifest();
+    return subscribeYouTubeManifest(() => setManifestTick((t) => t + 1));
+  }, []);
+
+  const ytAvailableCount = items.filter((item) => Boolean(getYouTubeId(item.id))).length;
+  const lastVideoId = localStorage.getItem(`dzikir_video_last:${variant}`);
+  const lastVideoPos = items.findIndex((item) => item.id === lastVideoId) + 1;
+  const streak = getDzikirStreak(getDzikirDailyLog()).current;
+
+  const audioState = useSyncExternalStore(subscribeAudioState, getAudioState);
+  const introUrl = getAudioUrl(isPagi ? 'pagi-intro' : 'petang-intro');
+  const isIntroKey = (k: string) => k === INTRO_AYAH_KEY || (Boolean(introUrl) && k === introUrl);
+  const isIntroCurrent = isIntroKey(audioState.currentKey);
+  const isIntroPlaying = isIntroCurrent && audioState.playing;
+  const isIntroLoading = isIntroCurrent && audioState.loading;
+
+  const playIntroAudio = () => {
+    const ayahTrack = { surah: 30, from: 17, to: 17, itemIndex: -1, repeat: 1 };
+    if (introUrl) {
+      void playQueue([{ url: introUrl, itemIndex: -1, repeat: 1 }, ayahTrack]);
+    } else {
+      void playSingleAyah(30, 17);
+    }
+  };
+
+  useEffect(() => {
+    playIntroAudio();
+    return () => {
+      if (isIntroKey(getAudioState().currentKey)) {
+        stopAudio();
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [introUrl]);
+
+  return (
+    <PageShell title={title} bgClass="bg-gray-50">
+      <div className="flex min-h-full flex-col items-center justify-between px-5 pt-3 text-center">
+        <div className="w-full overflow-hidden rounded-2xl text-white">
+          <img
+            src={isPagi ? '/images/dzikir-pagi-banner.png' : '/images/dzikir-petang-banner.png'}
+            alt={title}
+            className="block h-auto w-full"
+          />
+          <div
+            className="flex items-center justify-center gap-2 p-3"
+            style={{ backgroundColor: NAVY }}
+          >
+            <span
+              className="flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold"
+              style={{ backgroundColor: 'rgba(255,255,255,0.12)' }}
+            >
+              <i className="ri-list-check" style={{ color: GOLD }} />
+              {items.length} dzikir
+            </span>
+            {streak > 0 && (
+              <span
+                className="flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold"
+                style={{ backgroundColor: GOLD, color: NAVY }}
+              >
+                <i className="ri-fire-fill" />
+                {streak} hari beruntun
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div
+          className="relative mt-5 w-full rounded-2xl p-5 text-white"
+          style={{ background: 'linear-gradient(160deg, #24466E, #1E3A5F 60%, #152A46)' }}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              if (isIntroLoading) return;
+              navigator.vibrate?.(10);
+              if (!isIntroCurrent) {
+                playIntroAudio();
+                return;
+              }
+              if (audioState.playing) pauseAudio();
+              else void resumeAudio();
+            }}
+            aria-label={isIntroPlaying ? 'Bisukan ayat' : 'Putar ayat'}
+            className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full transition-transform active:scale-90"
+            style={{ backgroundColor: 'rgba(255,255,255,0.14)' }}
+          >
+            <i
+              className={
+                isIntroLoading
+                  ? 'ri-loader-4-line animate-spin'
+                  : isIntroPlaying
+                    ? 'ri-volume-up-line'
+                    : 'ri-volume-mute-line'
+              }
+              style={{ fontSize: 18, color: GOLD }}
+            />
+          </button>
+
+          <p
+            dir="rtl"
+            className="pr-10 text-right text-xl leading-loose"
+            style={{ fontFamily: "'Noto Naskh Arabic', serif" }}
+          >
+            فَسُبْحَانَ اللَّهِ حِينَ تُمْسُونَ وَحِينَ تُصْبِحُونَ
+          </p>
+          <p className="mt-3 text-left text-[13px] italic leading-relaxed text-white/85">
+            &ldquo;Maka bertasbihlah kepada Allah di waktu kamu berada pada petang hari dan waktu
+            kamu berada pada waktu subuh.&rdquo;
+          </p>
+          <p className="mt-1.5 text-left text-[11px] font-semibold" style={{ color: GOLD }}>
+            QS. Ar-Rum: 17
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            if (isIntroCurrent) stopAudio();
+            navigate(`/dzikir/${variant}/video`);
+          }}
+          className="mt-4 flex w-full items-center justify-between rounded-2xl bg-white p-4 text-left shadow-sm active:scale-[0.98]"
+          style={{ transition: 'transform 150ms ease' }}
+        >
+          <span className="flex items-center gap-3">
+            <i className="ri-movie-2-line" style={{ fontSize: 24, color: NAVY }} />
+            <span>
+              <span className="block text-sm font-bold" style={{ color: NAVY }}>
+                Tonton Video Bacaan
+              </span>
+              <span className="block text-xs text-gray-500">
+                {lastVideoPos > 1
+                  ? `Lanjut episode ${lastVideoPos} · ${ytAvailableCount} dari ${items.length} tersedia`
+                  : ytAvailableCount > 0
+                    ? `${ytAvailableCount} dari ${items.length} episode, putar berurutan`
+                    : 'Belajar bacaan lewat video'}
+              </span>
+            </span>
+          </span>
+          <span className="flex items-center gap-2">
+            {ytAvailableCount < items.length && (
+              <span
+                className="rounded-lg px-2 py-1 text-[11px] font-bold"
+                style={{ backgroundColor: `${GOLD}26`, color: NAVY }}
+              >
+                Menyusul
+              </span>
+            )}
+            <i className="ri-arrow-right-s-line text-gray-300" style={{ fontSize: 20 }} />
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => navigate('/tracker/dzikir')}
+          className="mt-4 flex w-full items-center justify-between rounded-2xl bg-white p-4 text-left shadow-sm active:scale-[0.98]"
+          style={{ transition: 'transform 150ms ease' }}
+        >
+          <span className="flex items-center gap-3">
+            <i className="ri-calendar-check-line" style={{ fontSize: 24, color: NAVY }} />
+            <span>
+              <span className="block text-sm font-bold" style={{ color: NAVY }}>
+                Konsistensi Dzikir
+              </span>
+              <span className="block text-xs text-gray-500">Jaga rutinitas harianmu</span>
+            </span>
+          </span>
+          <span className="flex items-center gap-2">
+            <span
+              className="flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold leading-tight"
+              style={{ backgroundColor: `${GOLD}26`, color: NAVY }}
+            >
+              <i className="ri-fire-fill" style={{ color: '#F5862E' }} />
+              {streak} hari
+              <br />
+              berturut-turut
+            </span>
+            <i className="ri-arrow-right-s-line text-gray-300" style={{ fontSize: 20 }} />
+          </span>
+        </button>
+
+        <div className="mt-4 w-full rounded-2xl bg-white p-4 shadow-sm">
+          <span className="flex items-center gap-2">
+            <i className="ri-leaf-line" style={{ fontSize: 18, color: '#16A34A' }} />
+            <span className="text-sm font-bold" style={{ color: NAVY }}>
+              Manfaat {title}
+            </span>
+          </span>
+          <div className="mt-3 grid grid-cols-4 gap-1">
+            {DZIKIR_BENEFITS.map((b) => (
+              <span key={b.label} className="flex flex-col items-center gap-1.5">
+                <i className={b.icon} style={{ fontSize: 22, color: GOLD }} />
+                <span
+                  className="text-center text-[11px] font-semibold leading-tight"
+                  style={{ color: NAVY }}
+                >
+                  {b.label}
+                </span>
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <div
+          className="sticky bottom-0 -mx-5 mt-6 w-[calc(100%+2.5rem)] px-5 pt-4"
+          style={{
+            background: 'linear-gradient(to top, #f9fafb 70%, rgba(249,250,251,0))',
+            paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)',
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              navigator.vibrate?.(10);
+              if (isIntroCurrent) stopAudio();
+              onStart();
+            }}
+            className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-black shadow-lg transition-transform active:scale-[0.98]"
+            style={{ backgroundColor: GOLD, color: NAVY }}
+          >
+            <i className="ri-play-fill" style={{ fontSize: 18 }} />
+            {resumed ? 'Lanjutkan' : 'Mulai'} {title}
+          </button>
+        </div>
+      </div>
+    </PageShell>
+  );
+}
