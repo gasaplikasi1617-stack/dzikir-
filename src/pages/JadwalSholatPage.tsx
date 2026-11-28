@@ -3,7 +3,7 @@ import { AdzanSettingsSheet } from '../components/AdzanSettingsSheet';
 import { PageShell } from '../components/PageShell';
 import { TrackerFab } from '../components/TrackerFab';
 import { GOLD, NAVY } from '../data/dzikirMeta';
-import { ADZAN_SOUNDS, triggerTestAdzan } from '../utils/adzanNotifier';
+import { ADZAN_SOUNDS, scheduleTestAdzan, triggerTestAdzan } from '../utils/adzanNotifier';
 import { showToast } from '../utils/dzikirStorage';
 import {
   CALCULATION_METHODS,
@@ -34,6 +34,9 @@ export function JadwalSholatPage() {
   const [now, setNow] = useState(() => new Date());
   const [locating, setLocating] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [notifPerm, setNotifPerm] = useState<NotificationPermission>(() =>
+    typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'granted'
+  );
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
@@ -45,6 +48,24 @@ export function JadwalSholatPage() {
       u2();
     };
   }, []);
+
+  const handleRequestNotif = async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    try {
+      const perm = await Notification.requestPermission();
+      setNotifPerm(perm);
+      if (perm === 'granted') {
+        const next = { ...settings, browserNotification: true };
+        setSettings(next);
+        saveAdzanSettings(next);
+        showToast('Notifikasi Diizinkan', 'Notifikasi sistem saat waktu adzan tiba kini aktif.', 2200);
+      } else {
+        showToast('Izin Ditolak', 'Popup adzan tetap tampil otomatis selama aplikasi terbuka.', 2400);
+      }
+    } catch {
+      // ignore
+    }
+  };
 
   const schedule = useMemo(
     () => getDailyPrayerSchedule(location, now, settings),
@@ -230,6 +251,29 @@ export function JadwalSholatPage() {
           </div>
         </div>
 
+        {/* Permission Prompt for Automatic System Notifications */}
+        {settings.enabled && notifPerm === 'default' && (
+          <div className="flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
+            <i className="ri-notification-3-line shrink-0 text-amber-700" style={{ fontSize: 20 }} />
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-extrabold text-amber-950">
+                Izinkan Notifikasi Sistem
+              </p>
+              <p className="text-[11px] leading-snug text-amber-800">
+                Agar pengingat adzan muncul di bar notifikasi HP/browser saat aplikasi di latar.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleRequestNotif()}
+              className="shrink-0 rounded-xl px-3 py-2 text-xs font-black active:scale-95"
+              style={{ backgroundColor: NAVY, color: '#fff' }}
+            >
+              Izinkan
+            </button>
+          </div>
+        )}
+
         {/* Daily Prayer Times List */}
         <div className="overflow-hidden rounded-2xl bg-white shadow-sm">
           <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
@@ -368,7 +412,7 @@ export function JadwalSholatPage() {
             </button>
             <button
               type="button"
-              onClick={() => triggerTestAdzan((nextInfo.next.key as PrayerKey) || 'dhuhr')}
+              onClick={() => triggerTestAdzan((nextInfo.next.key as PrayerKey) || 'dhuhr', true)}
               className="flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-black active:scale-[0.98]"
               style={{ backgroundColor: GOLD, color: NAVY }}
             >
@@ -376,6 +420,22 @@ export function JadwalSholatPage() {
               Tes Popup Adzan
             </button>
           </div>
+          <button
+            type="button"
+            onClick={() => {
+              scheduleTestAdzan(5000, (nextInfo.next.key as PrayerKey) || 'dhuhr');
+              showToast(
+                'Tes Otomatis Dijadwalkan',
+                'Notifikasi & suara adzan akan muncul otomatis 5 detik lagi.',
+                4500
+              );
+            }}
+            className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-gray-200 bg-gray-50 py-2 text-[11px] font-bold active:scale-[0.98]"
+            style={{ color: NAVY }}
+          >
+            <i className="ri-timer-flash-line" style={{ fontSize: 14 }} />
+            Simulasi Adzan Otomatis (5 Detik Lagi)
+          </button>
         </div>
       </div>
 

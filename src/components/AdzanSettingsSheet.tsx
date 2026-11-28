@@ -6,6 +6,7 @@ import {
   cacheAdzanAudio,
   getAdzanState,
   isAdzanAudioCached,
+  scheduleTestAdzan,
   setAdzanAudioVolumeLive,
   stopAdzanSound,
   subscribeAdzanState,
@@ -329,6 +330,15 @@ export function AdzanSettingsSheet({
                   </button>
                 )}
               </div>
+
+              <div className="rounded-xl bg-amber-50 px-3.5 py-2.5 text-[11px] leading-relaxed text-amber-900">
+                <p className="font-extrabold">Cara agar adzan muncul otomatis:</p>
+                <p className="mt-0.5">
+                  1) Pastikan <b>Popup &amp; Adzan Otomatis</b> aktif dan tekan <b>Izinkan</b> pada
+                  Notifikasi Sistem Browser. 2) Biarkan halaman/PWA tetap berjalan (tidak ditutup paksa)
+                  saat menunggu waktu sholat; browser memblokir alarm bila tab ditutup total.
+                </p>
+              </div>
             </div>
           </section>
 
@@ -568,18 +578,35 @@ export function AdzanSettingsSheet({
           </section>
 
           {/* 6. Tombol Uji Coba */}
-          <section className="border-t border-gray-100 pt-4">
+          <section className="space-y-2 border-t border-gray-100 pt-4">
             <button
               type="button"
               onClick={() => {
                 sheet.close();
-                window.setTimeout(() => triggerTestAdzan('dhuhr'), 250);
+                window.setTimeout(() => triggerTestAdzan('dhuhr', true), 250);
               }}
               className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-black shadow-sm active:scale-[0.98]"
               style={{ backgroundColor: GOLD, color: NAVY }}
             >
               <i className="ri-notification-badge-line" style={{ fontSize: 18 }} />
-              Tes Popup Notifikasi &amp; Suara Adzan
+              Tes Popup &amp; Suara Adzan Sekarang
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                sheet.close();
+                scheduleTestAdzan(5000, 'dhuhr');
+                showToast(
+                  'Tes Otomatis Dijadwalkan',
+                  'Popup & suara adzan akan muncul otomatis dalam 5 detik.',
+                  4500
+                );
+              }}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl border py-2.5 text-xs font-extrabold active:scale-[0.98]"
+              style={{ borderColor: `${NAVY}30`, color: NAVY, backgroundColor: '#F8FAFC' }}
+            >
+              <i className="ri-timer-flash-line" style={{ fontSize: 16 }} />
+              Simulasi Otomatis (Muncul 5 Detik Lagi)
             </button>
           </section>
         </div>

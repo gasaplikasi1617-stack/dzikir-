@@ -66,6 +66,7 @@ export interface ActiveAdzanPopup {
   locationName: string;
   isTest: boolean;
   triggeredAt: number;
+  sendSystemNotif?: boolean;
 }
 
 export interface AdzanNotifierState {
@@ -358,18 +359,35 @@ function markPrayerNotified(dateKey: string, prayerKey: PrayerKey): void {
   }
 }
 
-function sendSystemNotification(title: string, body: string): void {
+async function sendSystemNotification(title: string, body: string): Promise<void> {
   if (typeof window === 'undefined' || !('Notification' in window)) return;
   if (Notification.permission !== 'granted') return;
+
+  const options: NotificationOptions & { renotify?: boolean; vibrate?: number[] } = {
+    body,
+    icon: '/pwa-192x192.png',
+    badge: '/pwa-192x192.png',
+    tag: 'pengingat-dzikir-adzan',
+    renotify: true,
+    vibrate: [280, 140, 280, 140, 420],
+  };
+
   try {
-    new Notification(title, {
-      body,
-      icon: '/pwa-192x192.png',
-      badge: '/pwa-192x192.png',
-      tag: 'pengingat-dzikir-adzan',
-    });
+    if ('serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg?.showNotification) {
+        await reg.showNotification(title, options);
+        return;
+      }
+    }
   } catch {
-    // ignore (some mobile browsers only allow SW showNotification)
+    // fallback to Notification constructor below
+  }
+
+  try {
+    new Notification(title, options);
+  } catch {
+    // ignore on platforms requiring active ServiceWorker
   }
 }
 
@@ -381,17 +399,19 @@ function presentAdzanPopup(payload: ActiveAdzanPopup): void {
     navigator.vibrate?.([280, 140, 280, 140, 420]);
   }
 
-  if (settings.browserNotification && !payload.isTest) {
-    sendSystemNotification(
+  if (settings.browserNotification && (!payload.isTest || payload.sendSystemNotif)) {
+    void sendSystemNotification(
       `Waktu Sholat ${payload.prayerLabel} (${payload.timeText})`,
-      `Telah masuk waktu ${payload.prayerLabel} untuk wilayah ${payload.locationName}.`
+      payload.isTest
+        ? `Uji coba notifikasi otomatis adzan ${payload.prayerLabel} · ${payload.locationName}.`
+        : `Telah masuk waktu ${payload.prayerLabel} untuk wilayah ${payload.locationName}.`
     );
   }
 
   void playAdzanSound(settings.soundId, settings.volume, false);
 }
 
-export function triggerTestAdzan(prayerKey: PrayerKey = 'dhuhr'): void {
+export function triggerTestAdzan(prayerKey: PrayerKey = 'dhuhr', sendSystemNotif = false): void {
   const loc = getStoredLocation();
   const schedule = getDailyPrayerSchedule(loc, new Date());
   const item = schedule.find((p) => p.key === prayerKey) ?? schedule[3];
@@ -404,8 +424,22 @@ export function triggerTestAdzan(prayerKey: PrayerKey = 'dhuhr'): void {
     timeText: formatClock(new Date()),
     locationName: loc.name,
     isTest: true,
+    sendSystemNotif,
     triggeredAt: Date.now(),
   });
+}
+
+let scheduledTestTimer: number | null = null;
+
+export function scheduleTestAdzan(delayMs = 5000, prayerKey: PrayerKey = 'dhuhr'): void {
+  if (typeof window === 'undefined') return;
+  if (scheduledTestTimer !== null) {
+    window.clearTimeout(scheduledTestTimer);
+  }
+  scheduledTestTimer = window.setTimeout(() => {
+    scheduledTestTimer = null;
+    triggerTestAdzan(prayerKey, true);
+  }, delayMs);
 }
 
 export function dismissAdzanPopup(): void {
@@ -432,8 +466,9 @@ function checkPrayerArrival(): void {
     if (notified[pKey]) continue;
 
     const diff = nowMs - item.time.getTime();
-    // Trigger if current time is within 90 seconds after prayer time arrives
-    if (diff >= 0 && diff <= 90_000) {
+    // Trigger if current time is within 5 minutes (300s) after prayer time arrives
+    // so brief phone locks or background tab throttling never miss an Adzan.
+    if (diff >= 0 && diff <= 300_000) {
       markPrayerNotified(dateKey, pKey);
       presentAdzanPopup({
         id: `${dateKey}-${pKey}`,
@@ -455,19 +490,86 @@ export function startAdzanMonitor(): () => void {
   if (typeof window === 'undefined') return () => {};
   checkPrayerArrival();
 
+  let exactTimeout: number | null = null;
+  const scheduleNextExactCheck = () => {
+    if (exactTimeout !== null) {
+      window.clearTimeout(exactTimeout);
+      exactTimeout = null;
+    }
+    const settings = getAdzanSettings();
+    if (!settings.enabled) return;
+    const now = new Date();
+    const loc = getStoredLocation();
+    const schedule = getDailyPrayerSchedule(loc, now, settings);
+    const nextItem = schedule.find(
+      (item) =>
+        item.isAdzanPrayer &&
+        settings.prayers[item.key as PrayerKey] &&
+        item.time.getTime() > now.getTime()
+    );
+    if (nextItem) {
+      const delay = Math.max(500, nextItem.time.getTime() - now.getTime() + 150);
+      // Cap setTimeout at 12 hours to avoid 32-bit overflow or drift
+      if (delay <= 12 * 3600 * 1000) {
+        exactTimeout = window.setTimeout(() => {
+          checkPrayerArrival();
+          scheduleNextExactCheck();
+        }, delay);
+      }
+    }
+  };
+
+  scheduleNextExactCheck();
+
   const timer = window.setInterval(checkPrayerArrival, 1000);
   const onWake = () => {
-    if (document.visibilityState === 'visible') checkPrayerArrival();
+    if (document.visibilityState === 'visible') {
+      checkPrayerArrival();
+      scheduleNextExactCheck();
+    }
   };
+  const onFocus = () => {
+    checkPrayerArrival();
+    scheduleNextExactCheck();
+  };
+
+  // Prime WebAudio silently on first user gesture to improve autoplay readiness
+  const unlockAudioOnce = () => {
+    try {
+      const Ctx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (Ctx) {
+        const ctx = new Ctx();
+        if (ctx.state === 'suspended') {
+          void ctx.resume().then(() => ctx.close().catch(() => {}));
+        } else {
+          void ctx.close().catch(() => {});
+        }
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  window.addEventListener('pointerdown', unlockAudioOnce, { once: true, passive: true });
   document.addEventListener('visibilitychange', onWake);
-  window.addEventListener('focus', checkPrayerArrival);
-  const unsubLoc = subscribeLocationChange(checkPrayerArrival);
-  const unsubSet = subscribeAdzanSettings(checkPrayerArrival);
+  window.addEventListener('focus', onFocus);
+  const unsubLoc = subscribeLocationChange(() => {
+    checkPrayerArrival();
+    scheduleNextExactCheck();
+  });
+  const unsubSet = subscribeAdzanSettings(() => {
+    checkPrayerArrival();
+    scheduleNextExactCheck();
+  });
 
   return () => {
+    if (exactTimeout !== null) window.clearTimeout(exactTimeout);
     window.clearInterval(timer);
+    window.removeEventListener('pointerdown', unlockAudioOnce);
     document.removeEventListener('visibilitychange', onWake);
-    window.removeEventListener('focus', checkPrayerArrival);
+    window.removeEventListener('focus', onFocus);
     unsubLoc();
     unsubSet();
   };
