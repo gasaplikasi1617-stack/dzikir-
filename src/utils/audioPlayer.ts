@@ -40,12 +40,19 @@ let playToken = 0;
 let objectUrl: string | null = null;
 let repeatEndCallback: ((itemIndex: number, isQueueEnd: boolean) => void) | null = null;
 let playbackSpeed = (() => {
-  const saved = Number(localStorage.getItem(SPEED_STORAGE_KEY));
-  return [0.5, 0.75, 1, 1.25, 1.5, 2].includes(saved) ? saved : 1;
+  if (typeof window === 'undefined') return 1;
+  try {
+    const saved = Number(localStorage.getItem(SPEED_STORAGE_KEY));
+    return [0.5, 0.75, 1, 1.25, 1.5, 2].includes(saved) ? saved : 1;
+  } catch {
+    return 1;
+  }
 })();
 
-const audioEl = new Audio();
-audioEl.preload = 'auto';
+const audioEl = typeof Audio !== 'undefined' ? new Audio() : ({} as HTMLAudioElement);
+if (typeof Audio !== 'undefined') {
+  audioEl.preload = 'auto';
+}
 
 function emit(): void {
   listeners.forEach((fn) => fn());
@@ -173,40 +180,42 @@ async function playInternalItem(item: InternalItem): Promise<void> {
   }
 }
 
-audioEl.addEventListener('playing', () => {
-  setState({ playing: true, loading: false });
-});
+if (typeof audioEl.addEventListener === 'function') {
+  audioEl.addEventListener('playing', () => {
+    setState({ playing: true, loading: false });
+  });
 
-audioEl.addEventListener('pause', () => {
-  setState({ playing: false, loading: false });
-});
+  audioEl.addEventListener('pause', () => {
+    setState({ playing: false, loading: false });
+  });
 
-audioEl.addEventListener('waiting', () => {
-  setState({ loading: true });
-});
+  audioEl.addEventListener('waiting', () => {
+    setState({ loading: true });
+  });
 
-audioEl.addEventListener('ended', () => {
-  const cur = queue[queueIndex];
-  const isEnd = queueIndex >= queue.length - 1;
-  if (cur?.repeatEndOf !== undefined) {
-    repeatEndCallback?.(cur.repeatEndOf, isEnd);
-  }
-  if (state.autoplay && !isEnd) {
-    queueIndex++;
-    void playInternalItem(queue[queueIndex]);
-  } else {
-    setState({ playing: false, loading: false, autoplay: false, currentKey: '' });
-  }
-});
+  audioEl.addEventListener('ended', () => {
+    const cur = queue[queueIndex];
+    const isEnd = queueIndex >= queue.length - 1;
+    if (cur?.repeatEndOf !== undefined) {
+      repeatEndCallback?.(cur.repeatEndOf, isEnd);
+    }
+    if (state.autoplay && !isEnd) {
+      queueIndex++;
+      void playInternalItem(queue[queueIndex]);
+    } else {
+      setState({ playing: false, loading: false, autoplay: false, currentKey: '' });
+    }
+  });
 
-audioEl.addEventListener('error', () => {
-  if (state.autoplay && queueIndex < queue.length - 1) {
-    queueIndex++;
-    void playInternalItem(queue[queueIndex]);
-  } else {
-    setState({ playing: false, loading: false, autoplay: false, currentKey: '' });
-  }
-});
+  audioEl.addEventListener('error', () => {
+    if (state.autoplay && queueIndex < queue.length - 1) {
+      queueIndex++;
+      void playInternalItem(queue[queueIndex]);
+    } else {
+      setState({ playing: false, loading: false, autoplay: false, currentKey: '' });
+    }
+  });
+}
 
 export async function playQueue(tracks: QueueTrack[]): Promise<void> {
   const items: InternalItem[] = [];

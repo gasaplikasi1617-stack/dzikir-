@@ -5,8 +5,12 @@ import path from 'path';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-export default defineConfig(() => {
+export default defineConfig(({ command }) => {
+  const isBuild = command === 'build';
   return {
+    optimizeDeps: {
+      include: ['workbox-window'],
+    },
     plugins: [
       react(),
       tailwindcss(),
@@ -57,6 +61,7 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          navigateFallback: isBuild ? 'index.html' : null,
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           runtimeCaching: [
             {
@@ -105,7 +110,8 @@ export default defineConfig(() => {
         },
         devOptions: {
           enabled: true,
-          type: 'module',
+          type: 'classic',
+          suppressWarnings: true,
         },
       }),
       // Copies src/assets into dist/ so root-relative URLs like
