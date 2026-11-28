@@ -43,7 +43,7 @@ import {
   type UserLocation,
 } from '../utils/prayerAndHijri';
 import { useSheetDrag } from '../utils/sheetDrag';
-import { getNextSunnahFast } from '../utils/sunnahFasting';
+import { getDayFastingInfo, getNextSunnahFast } from '../utils/sunnahFasting';
 
 const FULL_DATE_FMT = new Intl.DateTimeFormat('id-ID', {
   weekday: 'long',
@@ -364,7 +364,27 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
     } — jaga ${streakStats.current} hari beruntun`;
   })();
 
+  const todayFastingInfo = useMemo(() => getDayFastingInfo(new Date()), []);
   const upcomingSunnahFast = useMemo(() => getNextSunnahFast(new Date(), 'semua'), []);
+
+  const fastBannerTarget = useMemo(() => {
+    if (todayFastingInfo.isHaram || todayFastingInfo.isWajib) {
+      return { info: todayFastingInfo, daysAhead: 0 };
+    }
+    return upcomingSunnahFast;
+  }, [todayFastingInfo, upcomingSunnahFast]);
+
+  const fastPrayerTimes = useMemo(() => {
+    if (!fastBannerTarget) return null;
+    const times = getPrayerTimes(
+      location.lat,
+      location.lng,
+      fastBannerTarget.info.date,
+      adzanSettings
+    );
+    const imsak = new Date(times.fajr.getTime() - 10 * 60_000);
+    return { imsak, maghrib: times.maghrib };
+  }, [fastBannerTarget, location, adzanSettings]);
 
   return (
     <PageShell
@@ -498,85 +518,160 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
               </div>
 
               {isToday && (
-                <div className="mt-3 flex items-center gap-2 rounded-2xl bg-white px-3.5 py-2.5 shadow-sm">
-                  <button
-                    type="button"
-                    onClick={() => navigate('/jadwal-sholat')}
-                    className="flex min-w-0 flex-1 items-center gap-2.5 text-left active:opacity-80"
+                <div className="mt-3 space-y-2.5">
+                  {/* Notifikasi Menuju Waktu Sholat */}
+                  <div
+                    className="flex items-center gap-2 rounded-2xl border bg-white p-3 shadow-sm"
+                    style={{ borderColor: 'rgba(30,58,95,0.16)' }}
                   >
-                    <span
-                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
-                      style={{ backgroundColor: `${NAVY}12` }}
+                    <button
+                      type="button"
+                      onClick={() => navigate('/jadwal-sholat')}
+                      className="flex min-w-0 flex-1 items-center gap-3 text-left active:opacity-80"
                     >
-                      <MisykatIcon name="ri-ancient-pavilion-line" size={18} color={NAVY} />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-center gap-1.5 text-[11px] font-bold" style={{ color: NAVY }}>
-                        <span>Menuju {nextPrayer.next.label}</span>
-                        <span className="tabular-nums" style={{ color: '#9B7510' }}>
+                      <span
+                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"
+                        style={{ backgroundColor: NAVY }}
+                      >
+                        <MisykatIcon name="ri-ancient-pavilion-line" size={20} color={GOLD} />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[10px] font-bold uppercase tracking-wide text-gray-400">
+                          Menuju Waktu Sholat · {formatShortCityName(location)}
+                        </span>
+                        <span
+                          className="block truncate text-sm font-black leading-tight"
+                          style={{ color: NAVY }}
+                        >
+                          Sholat {nextPrayer.next.label}
+                        </span>
+                        <span className="mt-0.5 flex items-center gap-1 text-[11px] font-bold">
+                          <i
+                            className={
+                              adzanSettings.enabled
+                                ? 'ri-notification-3-fill'
+                                : 'ri-notification-off-line'
+                            }
+                            style={{
+                              fontSize: 13,
+                              color: adzanSettings.enabled ? '#059669' : '#9ca3af',
+                            }}
+                          />
+                          <span style={{ color: adzanSettings.enabled ? '#059669' : '#6b7280' }}>
+                            {adzanSettings.enabled ? 'Popup Adzan Aktif' : 'Popup Adzan Nonaktif'}
+                          </span>
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-right">
+                        <span
+                          className="block text-base font-black leading-none tabular-nums"
+                          style={{ color: NAVY }}
+                        >
                           {formatClock(nextPrayer.next.time)}
                         </span>
-                        <span className="text-[10px] font-semibold tabular-nums text-gray-400">
-                          (−{formatCountdown(nextPrayer.remainingMs)})
+                        <span
+                          className="mt-1 inline-block rounded-md px-1.5 py-0.5 text-[11px] font-extrabold tabular-nums"
+                          style={{ backgroundColor: `${GOLD}2B`, color: '#92400E' }}
+                        >
+                          −{formatCountdown(nextPrayer.remainingMs)}
                         </span>
                       </span>
-                      <span className="mt-0.5 flex items-center gap-1.5 truncate text-[10px] text-gray-500">
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Setting Adzan & Lokasi GPS"
+                      title="Setting Adzan & Lokasi GPS"
+                      onClick={() => setShowAdzanSettings(true)}
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gray-100 text-gray-700 active:scale-95"
+                    >
+                      <i className="ri-settings-3-line" style={{ fontSize: 18, color: NAVY }} />
+                    </button>
+                  </div>
+
+                  {/* Notifikasi Waktu Puasa Sunnah / Ramadhan / Haram */}
+                  {fastBannerTarget && fastPrayerTimes && (
+                    <button
+                      type="button"
+                      onClick={() => handleTabChange(1)}
+                      className="flex w-full items-center gap-3 rounded-2xl border bg-white p-3 text-left shadow-sm active:scale-[0.99]"
+                      style={{
+                        borderColor: `${fastBannerTarget.info.primaryColor ?? '#059669'}45`,
+                      }}
+                    >
+                      <span
+                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white"
+                        style={{
+                          backgroundColor: fastBannerTarget.info.primaryColor ?? '#059669',
+                        }}
+                      >
                         <i
                           className={
-                            adzanSettings.enabled
-                              ? 'ri-notification-3-fill'
-                              : 'ri-notification-off-line'
+                            fastBannerTarget.info.isHaram
+                              ? 'ri-forbid-2-line'
+                              : 'ri-moon-clear-fill'
                           }
-                          style={{ color: adzanSettings.enabled ? '#16A34A' : '#9ca3af' }}
+                          style={{ fontSize: 20 }}
                         />
-                        <span className="truncate">
-                          {adzanSettings.enabled ? 'Adzan aktif' : 'Adzan nonaktif'} · {location.name}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wide">
+                          <span
+                            style={{ color: fastBannerTarget.info.primaryColor ?? '#059669' }}
+                          >
+                            {fastBannerTarget.info.isHaram
+                              ? 'Hari Terlarang Puasa'
+                              : fastBannerTarget.daysAhead === 0
+                                ? 'Jadwal Puasa Hari Ini'
+                                : fastBannerTarget.daysAhead === 1
+                                  ? 'Puasa Sunnah Besok'
+                                  : `Puasa Sunnah · ${fastBannerTarget.daysAhead} Hari Lagi`}
+                          </span>
+                          <span className="text-gray-300" aria-hidden="true">
+                            ·
+                          </span>
+                          <span className="truncate font-semibold normal-case text-gray-500">
+                            {fastBannerTarget.info.date.toLocaleDateString('id-ID', {
+                              weekday: 'long',
+                              day: 'numeric',
+                              month: 'short',
+                            })}
+                          </span>
+                        </span>
+                        <span
+                          className="block truncate text-sm font-black leading-tight"
+                          style={{ color: NAVY }}
+                        >
+                          {fastBannerTarget.info.items.map((i) => i.name).join(' + ')}
+                        </span>
+                        <span className="mt-0.5 block truncate text-[11px] font-semibold tabular-nums text-gray-600">
+                          {fastBannerTarget.info.isHaram ? (
+                            <>
+                              {fastBannerTarget.info.hijri.day}{' '}
+                              {fastBannerTarget.info.hijri.monthName} · Ketuk lihat kalender
+                            </>
+                          ) : (
+                            <>
+                              Imsak{' '}
+                              <b style={{ color: NAVY }}>{formatClock(fastPrayerTimes.imsak)}</b>
+                              <span aria-hidden="true"> · </span>
+                              Buka{' '}
+                              <b style={{ color: '#059669' }}>
+                                {formatClock(fastPrayerTimes.maghrib)}
+                              </b>
+                              <span aria-hidden="true"> · </span>
+                              {fastBannerTarget.info.hijri.day}{' '}
+                              {fastBannerTarget.info.hijri.monthName}
+                            </>
+                          )}
                         </span>
                       </span>
-                    </span>
-                    <i className="ri-arrow-right-s-line shrink-0 text-gray-400" style={{ fontSize: 18 }} />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Setting Adzan & Lokasi GPS"
-                    title="Setting Adzan & Lokasi GPS"
-                    onClick={() => setShowAdzanSettings(true)}
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gray-100 text-gray-600 active:scale-95"
-                  >
-                    <i className="ri-settings-3-line" style={{ fontSize: 16, color: NAVY }} />
-                  </button>
+                      <i
+                        className="ri-arrow-right-s-line shrink-0 text-gray-400"
+                        style={{ fontSize: 20 }}
+                      />
+                    </button>
+                  )}
                 </div>
-              )}
-
-              {isToday && upcomingSunnahFast && upcomingSunnahFast.daysAhead <= 2 && (
-                <button
-                  type="button"
-                  onClick={() => handleTabChange(1)}
-                  className="mt-2.5 flex w-full items-center justify-between gap-2 rounded-2xl bg-white px-3.5 py-2.5 text-left shadow-sm active:scale-[0.99]"
-                >
-                  <span className="flex min-w-0 items-center gap-2.5">
-                    <span
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl"
-                      style={{ backgroundColor: 'rgba(13,148,136,0.12)', color: '#0D9488' }}
-                    >
-                      <i className="ri-moon-clear-line" style={{ fontSize: 17 }} />
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block truncate text-[11px] font-bold" style={{ color: NAVY }}>
-                        {upcomingSunnahFast.daysAhead === 0
-                          ? 'Hari ini: '
-                          : upcomingSunnahFast.daysAhead === 1
-                            ? 'Besok: '
-                            : '2 hari lagi: '}
-                        {upcomingSunnahFast.info.items.map((i) => i.name).join(' + ')}
-                      </span>
-                      <span className="block truncate text-[10px] text-gray-500">
-                        {upcomingSunnahFast.info.hijri.day} {upcomingSunnahFast.info.hijri.monthName} · Ketuk untuk jadwal &amp; niat
-                      </span>
-                    </span>
-                  </span>
-                  <i className="ri-arrow-right-s-line shrink-0 text-gray-400" style={{ fontSize: 18 }} />
-                </button>
               )}
 
               {isToday && community && (
