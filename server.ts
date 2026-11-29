@@ -586,6 +586,149 @@ async function startServer() {
     });
   });
 
+  // Al-Qur'an complete API proxy (114 surahs, ayat, audio murottal, Kemenag tafsir)
+  const quranCache = new Map<string, { ts: number; payload: unknown }>();
+  const QURAN_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+
+  app.get('/api/quran/surah', async (req, res) => {
+    const numRaw = typeof req.query.number === 'string' ? req.query.number.trim() : '';
+    const wantTafsir = req.query.tafsir === '1';
+    const cacheKey = `${numRaw || 'list'}:${wantTafsir ? 't' : 'd'}`;
+    const hit = quranCache.get(cacheKey);
+    if (hit && Date.now() - hit.ts < QURAN_CACHE_TTL_MS) {
+      res.json(hit.payload);
+      return;
+    }
+
+    const fetchJson = async <T,>(url: string, timeoutMs = 6500): Promise<T | null> => {
+      try {
+        const r = await fetch(url, {
+          headers: { Accept: 'application/json', 'User-Agent': 'PengingatDzikirPWA/1.0' },
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+        if (!r.ok) return null;
+        return (await r.json()) as T;
+      } catch {
+        return null;
+      }
+    };
+
+    if (!numRaw) {
+      const eq = await fetchJson<{ data?: unknown[] }>('https://equran.id/api/v2/surat');
+      if (eq && Array.isArray(eq.data) && eq.data.length > 0) {
+        const payload = { provider: 'equran', data: eq.data };
+        quranCache.set(cacheKey, { ts: Date.now(), payload });
+        res.json(payload);
+        return;
+      }
+      const gading = await fetchJson<{
+        data?: Array<{
+          number?: number;
+          numberOfVerses?: number;
+          name?: { short?: string; transliteration?: { id?: string }; translation?: { id?: string } };
+          revelation?: { id?: string };
+          tafsir?: { id?: string };
+        }>;
+      }>('https://api.quran.gading.dev/surah');
+      if (gading && Array.isArray(gading.data) && gading.data.length > 0) {
+        const payload = {
+          provider: 'gading',
+          data: gading.data.map((s) => ({
+            nomor: s.number ?? 0,
+            nama: s.name?.short ?? '',
+            namaLatin: s.name?.transliteration?.id ?? '',
+            jumlahAyat: s.numberOfVerses ?? 0,
+            tempatTurun: s.revelation?.id ?? '',
+            arti: s.name?.translation?.id ?? '',
+            deskripsi: s.tafsir?.id ?? '',
+            audioFull: {},
+          })),
+        };
+        quranCache.set(cacheKey, { ts: Date.now(), payload });
+        res.json(payload);
+        return;
+      }
+      res.status(502).json({ error: 'Gagal memuat daftar surah Al-Qur’an', data: [] });
+      return;
+    }
+
+    const surahNum = Number(numRaw);
+    if (!Number.isInteger(surahNum) || surahNum < 1 || surahNum > 114) {
+      res.status(400).json({ error: 'Nomor surah harus antara 1 sampai 114' });
+      return;
+    }
+
+    if (wantTafsir) {
+      const eqTafsir = await fetchJson<{ data?: unknown }>(
+        `https://equran.id/api/v2/tafsir/${surahNum}`
+      );
+      if (eqTafsir?.data) {
+        const payload = { provider: 'equran', data: eqTafsir.data };
+        quranCache.set(cacheKey, { ts: Date.now(), payload });
+        res.json(payload);
+        return;
+      }
+      res.status(502).json({ error: 'Tafsir belum tersedia saat ini' });
+      return;
+    }
+
+    const eqDetail = await fetchJson<{ data?: Record<string, unknown> }>(
+      `https://equran.id/api/v2/surat/${surahNum}`
+    );
+    if (eqDetail?.data && Array.isArray((eqDetail.data as { ayat?: unknown[] }).ayat)) {
+      const payload = { provider: 'equran', data: eqDetail.data };
+      quranCache.set(cacheKey, { ts: Date.now(), payload });
+      res.json(payload);
+      return;
+    }
+
+    const gDetail = await fetchJson<{
+      data?: {
+        number?: number;
+        numberOfVerses?: number;
+        name?: { short?: string; transliteration?: { id?: string }; translation?: { id?: string } };
+        revelation?: { id?: string };
+        tafsir?: { id?: string };
+        verses?: Array<{
+          number?: { inSurah?: number };
+          text?: { arab?: string; transliteration?: { en?: string } };
+          translation?: { id?: string };
+          audio?: { primary?: string };
+        }>;
+      };
+    }>(`https://api.quran.gading.dev/surah/${surahNum}`);
+
+    const s = gDetail?.data;
+    const verses = s?.verses;
+    if (s && Array.isArray(verses)) {
+      const payload = {
+        provider: 'gading',
+        data: {
+          nomor: s.number ?? surahNum,
+          nama: s.name?.short ?? '',
+          namaLatin: s.name?.transliteration?.id ?? `Surah ${surahNum}`,
+          jumlahAyat: s.numberOfVerses ?? verses.length,
+          tempatTurun: s.revelation?.id ?? '',
+          arti: s.name?.translation?.id ?? '',
+          deskripsi: s.tafsir?.id ?? '',
+          audioFull: {},
+          ayat: verses.map((v) => ({
+            nomorAyat: v.number?.inSurah ?? 0,
+            teksArab: v.text?.arab ?? '',
+            teksLatin: v.text?.transliteration?.en ?? '',
+            teksIndonesia: v.translation?.id ?? '',
+            audio: (v.audio?.primary ? { '05': v.audio.primary } : {}) as Record<string, string>,
+          })),
+        },
+      };
+      quranCache.set(cacheKey, { ts: Date.now(), payload });
+      res.json(payload);
+      return;
+    }
+
+    res.status(502).json({ error: 'Gagal memuat detail surah Al-Qur’an' });
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: {

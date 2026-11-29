@@ -2,15 +2,19 @@ import { useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AdzanPopupModal } from './components/AdzanPopupModal';
 import { OfflineIndicator } from './components/PWAInstallSheet';
+import { TilawahReminderModal } from './components/TilawahReminderModal';
 import { ArahKiblatPage } from './pages/ArahKiblatPage';
 import { DzikirIntroPage } from './pages/DzikirIntroPage';
 import { DzikirMenuPage } from './pages/DzikirMenuPage';
 import { DzikirVideoPage } from './pages/DzikirVideoPage';
 import { JadwalSholatPage } from './pages/JadwalSholatPage';
 import { MasjidTerdekatPage } from './pages/MasjidTerdekatPage';
+import { QuranPage } from './pages/QuranPage';
+import { QuranReaderPage } from './pages/QuranReaderPage';
 import { TasbihPage } from './pages/TasbihPage';
 import { TrackerDzikirPage } from './pages/TrackerDzikirPage';
 import { startAdzanMonitor } from './utils/adzanNotifier';
+import { startTilawahReminderMonitor } from './utils/quranStorage';
 
 export default function App() {
   const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
@@ -19,9 +23,11 @@ export default function App() {
     const onQuotaExceeded = () => setGmpQuotaExceeded(true);
     window.addEventListener('gmp-quota-exceeded', onQuotaExceeded);
     const stopMonitor = startAdzanMonitor();
+    const stopTilawah = startTilawahReminderMonitor();
     return () => {
       window.removeEventListener('gmp-quota-exceeded', onQuotaExceeded);
       stopMonitor();
+      stopTilawah();
     };
   }, []);
 
@@ -46,6 +52,7 @@ export default function App() {
         )}
         <OfflineIndicator />
         <AdzanPopupModal />
+        <TilawahReminderModal />
         <Routes>
           <Route path="/" element={<TrackerDzikirPage />} />
           <Route path="/tracker/dzikir" element={<TrackerDzikirPage />} />
@@ -54,6 +61,8 @@ export default function App() {
           <Route path="/jadwal-sholat" element={<JadwalSholatPage />} />
           <Route path="/kiblat" element={<ArahKiblatPage />} />
           <Route path="/masjid-terdekat" element={<MasjidTerdekatPage />} />
+          <Route path="/alquran" element={<QuranPage />} />
+          <Route path="/alquran/:surahNumber" element={<QuranReaderPage />} />
           <Route path="/dzikir" element={<DzikirMenuPage />} />
           <Route path="/dzikir/pagi" element={<DzikirIntroPage variant="pagi" />} />
           <Route path="/dzikir/petang" element={<DzikirIntroPage variant="petang" />} />

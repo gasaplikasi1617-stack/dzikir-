@@ -43,6 +43,12 @@ import {
   type UserLocation,
 } from '../utils/prayerAndHijri';
 import { getCardinalLabel, getQiblaBearing } from '../utils/qibla';
+import {
+  getBookmarks,
+  getLastRead,
+  getQuranReminderSettings,
+  subscribeQuranState,
+} from '../utils/quranStorage';
 import { getDayFastingInfo, getNextSunnahFast } from '../utils/sunnahFasting';
 
 const FULL_DATE_FMT = new Intl.DateTimeFormat('id-ID', {
@@ -207,12 +213,14 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
       sync();
       setRefreshTick((t) => t + 1);
     });
+    const uQuran = subscribeQuranState(() => setRefreshTick((t) => t + 1));
     const clockTimer = window.setInterval(() => setNowTick(new Date()), 1000);
     return () => {
       window.removeEventListener('focus', sync);
       uLoc();
       uSet();
       uTargets();
+      uQuran();
       window.clearInterval(clockTimer);
     };
   }, []);
@@ -652,6 +660,62 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
                       </span>
                     </button>
                   </div>
+
+                  {/* Akses Cepat Baca Al-Qur'an, Bookmark & Pengingat Tilawah */}
+                  {(() => {
+                    const qLast = getLastRead();
+                    const qBookmarks = getBookmarks().length;
+                    const qReminder = getQuranReminderSettings();
+                    return (
+                      <div className="flex items-center gap-2 rounded-2xl border bg-white p-3 shadow-sm" style={{ borderColor: 'rgba(30,58,95,0.16)' }}>
+                        <button
+                          type="button"
+                          onClick={() => navigate('/alquran')}
+                          className="flex min-w-0 flex-1 items-center gap-3 text-left active:opacity-80"
+                        >
+                          <span
+                            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"
+                            style={{ backgroundColor: '#059669', color: '#FFFFFF' }}
+                          >
+                            <MisykatIcon name="ri-book-open-line" size={21} color="#FFFFFF" />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span
+                              className="block truncate text-sm font-black leading-tight"
+                              style={{ color: NAVY }}
+                            >
+                              {qLast
+                                ? `Al-Qur’an · ${qLast.surahName}:${qLast.ayatNumber}`
+                                : 'Baca Al-Qur’an'}
+                            </span>
+                            <span className="mt-0.5 block truncate text-[11px] font-semibold text-gray-500">
+                              {qLast ? 'Lanjut terakhir dibaca' : '30 Juz & Terjemahan'}
+                              <span aria-hidden="true"> · </span>
+                              {qBookmarks} bookmark
+                              {qReminder.enabled ? ` · Pengingat ${qReminder.time}` : ''}
+                            </span>
+                          </span>
+                        </button>
+                        {qLast ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              navigate(`/alquran/${qLast.surahNumber}?ayat=${qLast.ayatNumber}`)
+                            }
+                            className="shrink-0 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-extrabold text-white active:scale-95"
+                            style={{ backgroundColor: NAVY }}
+                          >
+                            Lanjut
+                          </button>
+                        ) : (
+                          <i
+                            className="ri-arrow-right-s-line shrink-0 text-gray-400"
+                            style={{ fontSize: 20 }}
+                          />
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {/* Notifikasi Waktu Puasa Sunnah / Ramadhan / Haram */}
                   {fastBannerTarget && fastPrayerTimes && (

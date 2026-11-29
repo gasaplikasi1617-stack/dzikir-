@@ -51,6 +51,13 @@ export function DzikirMenuPage() {
       gradient: 'linear-gradient(135deg, #E8B930, #C99A18)',
     },
     {
+      title: 'Baca Al-Qur’an',
+      desc: '30 Juz lengkap, terjemahan Kemenag, murottal, bookmark & pengingat',
+      icon: 'ri-book-open-line',
+      to: '/alquran',
+      gradient: 'linear-gradient(135deg, #059669, #0F233D)',
+    },
+    {
       title: 'Jadwal Sholat & Adzan',
       desc: 'Waktu sholat GPS, notifikasi popup adzan & pengaturan suara',
       icon: 'ri-ancient-pavilion-line',

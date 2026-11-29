@@ -8,6 +8,7 @@ import {
   IconKiblat,
   IconMasjid,
   IconMoonClear,
+  IconQuran,
   IconShalat,
   IconSun,
   IconTasbihBead,
@@ -15,6 +16,7 @@ import {
 import { PWAInstallSheet } from './PWAInstallSheet';
 
 const QUICK_MENU_ITEMS = [
+  { id: 'alquran', label: 'Baca Al-Qur’an', to: '/alquran', Icon: IconQuran },
   { id: 'kalender', label: 'Kalender & Puasa Sunnah', to: '/kalender', Icon: IconCalendar },
   { id: 'jadwal-sholat', label: 'Jadwal Sholat & Adzan', to: '/jadwal-sholat', Icon: IconShalat },
   { id: 'kiblat', label: 'Arah Kiblat', to: '/kiblat', Icon: IconKiblat },
