@@ -9,7 +9,6 @@ import {
   type UserLocation,
 } from '../utils/prayerAndHijri';
 import {
-  FASTING_GUIDE_SUMMARY,
   getDayFastingInfo,
   getFastingLog,
   getMonthHijriSpan,
@@ -104,7 +103,6 @@ export function KalenderPuasaSection({
   const [selectedDate, setSelectedDate] = useState<Date>(() => today);
   const [filter, setFilter] = useState<FastingFilter>('semua');
   const [showNiatId, setShowNiatId] = useState<string | null>(null);
-  const [showGuide, setShowGuide] = useState(false);
   const [fastingTick, setFastingTick] = useState(0);
   const detailRef = useRef<HTMLDivElement | null>(null);
 
@@ -202,11 +200,6 @@ export function KalenderPuasaSection({
 
   const isSelectedFasted = Boolean(fastingLog[selectedKey]);
   const isSelectedFuture = selectedDate.getTime() > today.getTime();
-
-  const monthAgenda = useMemo(
-    () => calData.cells.filter((c) => c.matchesFilter),
-    [calData.cells]
-  );
 
   const hasRamadhanInMonth = useMemo(
     () => calData.cells.some((c) => c.fasting.isWajib),
@@ -730,90 +723,6 @@ export function KalenderPuasaSection({
             </button>
           )}
         </div>
-      </div>
-
-      {/* 4. Daftar Agenda Puasa Sunnah Bulan Ini */}
-      <div className="rounded-2xl bg-white p-4 shadow-sm">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <p className="text-sm font-extrabold" style={{ color: NAVY }}>
-              Agenda Puasa Bulan Ini
-            </p>
-            <p className="text-[11px] text-gray-500">
-              {calMonth.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })}
-              <span aria-hidden="true"> · </span>
-              {monthAgenda.length} jadwal
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowGuide((g) => !g)}
-            className="shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[11px] font-bold"
-            style={{ backgroundColor: '#EEF3F9', color: NAVY }}
-          >
-            {showGuide ? 'Tutup Panduan' : 'Panduan Puasa'}
-          </button>
-        </div>
-
-        {showGuide && (
-          <div className="mt-3 divide-y divide-gray-100 border-y border-gray-100 py-1">
-            {FASTING_GUIDE_SUMMARY.map((g) => (
-              <div key={g.title} className="py-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-extrabold" style={{ color: g.color }}>
-                    {g.title}
-                  </p>
-                  <span className="text-[10px] font-semibold text-gray-500">{g.timing}</span>
-                </div>
-                <p className="mt-0.5 text-[11px] leading-relaxed text-gray-600">{g.note}</p>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {monthAgenda.length === 0 ? (
-          <p className="mt-3 py-4 text-center text-xs text-gray-400">
-            Tidak ada jadwal untuk filter ini pada bulan{' '}
-            {calMonth.toLocaleDateString('id-ID', { month: 'long' })}.
-          </p>
-        ) : (
-          <div className="mt-3 divide-y divide-gray-100">
-            {monthAgenda.map((c) => {
-              const primary = c.fasting.items[0];
-              const isSelected = c.key === selectedKey;
-              return (
-                <button
-                  key={c.key}
-                  type="button"
-                  onClick={() => selectAndScrollToDetail(c.date)}
-                  className="flex min-h-[56px] w-full items-center gap-3 py-2.5 text-left transition-colors active:bg-gray-50"
-                  style={isSelected ? { backgroundColor: `${GOLD}18` } : undefined}
-                >
-                  <div
-                    className="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-xl text-white"
-                    style={{ backgroundColor: primary?.color ?? NAVY }}
-                  >
-                    <span className="text-xs font-black leading-none tabular-nums">{c.day}</span>
-                    <span className="mt-0.5 text-[9px] font-semibold leading-none opacity-90">
-                      {c.date.toLocaleDateString('id-ID', { weekday: 'short' })}
-                    </span>
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs font-extrabold" style={{ color: NAVY }}>
-                      {c.fasting.items.map((i) => i.shortLabel).join(' + ')}
-                    </p>
-                    <p className="mt-0.5 truncate text-[11px] text-gray-500">
-                      {c.fasting.hijri.day} {c.fasting.hijri.monthName} {c.fasting.hijri.year} H
-                      {c.isToday && ' · Hari ini'}
-                      {c.isFasted && ' · Selesai'}
-                    </p>
-                  </div>
-                  <i className="ri-arrow-right-s-line shrink-0 text-gray-400" style={{ fontSize: 18 }} />
-                </button>
-              );
-            })}
-          </div>
-        )}
       </div>
     </div>
   );

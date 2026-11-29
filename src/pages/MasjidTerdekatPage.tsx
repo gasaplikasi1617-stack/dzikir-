@@ -102,6 +102,64 @@ function isJsonResponse(res: Response): boolean {
   return res.ok && (res.headers.get('content-type') ?? '').toLowerCase().includes('application/json');
 }
 
+const MOSQUE_NAME_RE =
+  /(masjid|mesjid|mushol+a|musal+a|mushalla|mosque|surau|langgar|jami|baitul|nurul|darul|islamic|istiqlal|\b(al|ar|as|at|an|ash)[- ])/i;
+
+function isGenericMosqueName(name: string): boolean {
+  return /^(masjid|mesjid|mushol+a|musal+a|mushalla|mosque)$/i.test(name.trim());
+}
+
+function mergeMosqueLists(lists: MosqueItem[][], limit = 30): MosqueItem[] {
+  const byCoord = new Map<string, MosqueItem>();
+  for (const list of lists) {
+    for (const item of list) {
+      const key = `${item.lat.toFixed(4)},${item.lng.toFixed(4)}`;
+      const existing = byCoord.get(key);
+      if (!existing) {
+        byCoord.set(key, item);
+        continue;
+      }
+      const exGen = isGenericMosqueName(existing.name);
+      const nxGen = isGenericMosqueName(item.name);
+      if (
+        (exGen && !nxGen) ||
+        (exGen === nxGen &&
+          existing.address === 'Alamat tersedia di peta' &&
+          item.address !== 'Alamat tersedia di peta')
+      ) {
+        byCoord.set(key, item);
+      }
+    }
+  }
+  const deduped = Array.from(byCoord.values());
+  deduped.sort((a, b) => a.distanceMeters - b.distanceMeters);
+  return deduped.slice(0, limit);
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit | undefined,
+  timeoutMs: number,
+  parentSignal?: AbortSignal
+): Promise<Response> {
+  const controller = new AbortController();
+  const onParentAbort = () => controller.abort();
+  if (parentSignal) {
+    if (parentSignal.aborted) {
+      controller.abort();
+    } else {
+      parentSignal.addEventListener('abort', onParentAbort, { once: true });
+    }
+  }
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    window.clearTimeout(timer);
+    parentSignal?.removeEventListener('abort', onParentAbort);
+  }
+}
+
 async function fetchDirectBrowserMosques(
   lat: number,
   lng: number,
@@ -114,20 +172,72 @@ async function fetchDirectBrowserMosques(
   const bbox = `${(lng - lngDelta).toFixed(5)},${(lat - latDelta).toFixed(5)},${(
     lng + lngDelta
   ).toFixed(5)},${(lat + latDelta).toFixed(5)}`;
-  const viewbox = `${(lng - lngDelta).toFixed(5)},${(lat + latDelta).toFixed(5)},${(
-    lng + lngDelta
-  ).toFixed(5)},${(lat - latDelta).toFixed(5)}`;
 
-  const queryPhoton = async (q: string): Promise<MosqueItem[]> => {
-    const r = await fetch(
-      `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&osm_tag=amenity:place_of_worship&bbox=${bbox}&lat=${lat}&lon=${lng}&limit=25`,
-      { signal }
+  const queryArcGis = async (singleLine?: string): Promise<MosqueItem[]> => {
+    const params = new URLSearchParams({
+      f: 'json',
+      category: 'Mosque',
+      location: `${lng},${lat}`,
+      maxLocations: '30',
+      outFields: 'PlaceName,Place_addr,Type',
+    });
+    if (singleLine) params.set('singleLine', singleLine);
+
+    const r = await fetchWithTimeout(
+      `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?${params.toString()}`,
+      undefined,
+      5000,
+      signal
     );
+    if (!r.ok) return [];
+    const j = (await r.json()) as {
+      candidates?: Array<{
+        address?: string;
+        location?: { x?: number; y?: number };
+        attributes?: { PlaceName?: string; Place_addr?: string };
+      }>;
+    };
+    const out: MosqueItem[] = [];
+    for (const c of j.candidates ?? []) {
+      const pLat = c.location?.y;
+      const pLng = c.location?.x;
+      if (typeof pLat !== 'number' || typeof pLng !== 'number') continue;
+      const dist = haversineMeters(lat, lng, pLat, pLng);
+      if (dist > radius) continue;
+      const name = (c.attributes?.PlaceName || c.address || 'Masjid').trim();
+      if (!MOSQUE_NAME_RE.test(name)) continue;
+      out.push({
+        id: `arc-${pLat.toFixed(5)},${pLng.toFixed(5)}`,
+        name,
+        address: c.attributes?.Place_addr || 'Alamat tersedia di peta',
+        lat: pLat,
+        lng: pLng,
+        distanceMeters: dist,
+        category: classifyMosqueCategory(name),
+      });
+    }
+    return out;
+  };
+
+  const queryPhoton = async (q: string, withTag: boolean): Promise<MosqueItem[]> => {
+    const url =
+      `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}` +
+      (withTag ? `&osm_tag=amenity:place_of_worship&bbox=${bbox}` : '') +
+      `&lat=${lat}&lon=${lng}&limit=30`;
+
+    const r = await fetchWithTimeout(url, undefined, 5000, signal);
     if (!r.ok) return [];
     const j = (await r.json()) as {
       features?: Array<{
         geometry?: { coordinates?: [number, number] };
-        properties?: { osm_id?: number; osm_type?: string; name?: string; street?: string; district?: string; city?: string };
+        properties?: {
+          osm_id?: number;
+          osm_type?: string;
+          name?: string;
+          street?: string;
+          district?: string;
+          city?: string;
+        };
       }>;
     };
     const out: MosqueItem[] = [];
@@ -140,6 +250,7 @@ async function fetchDirectBrowserMosques(
       if (dist > radius) continue;
       const p = f.properties ?? {};
       const name = (p.name ?? '').trim() || 'Masjid';
+      if (!withTag && !MOSQUE_NAME_RE.test(name)) continue;
       out.push({
         id: p.osm_id ? `${p.osm_type ?? 'n'}-${p.osm_id}` : `${fLat.toFixed(4)},${fLng.toFixed(4)}`,
         name,
@@ -153,85 +264,47 @@ async function fetchDirectBrowserMosques(
     return out;
   };
 
-  const queryNominatim = async (): Promise<MosqueItem[]> => {
-    const r = await fetch(
-      `https://nominatim.openstreetmap.org/search?format=jsonv2&q=masjid&bounded=1&limit=25&viewbox=${viewbox}&accept-language=id`,
-      { signal }
-    );
-    if (!r.ok) return [];
-    const rows = (await r.json()) as Array<{
-      place_id?: number;
-      name?: string;
-      display_name?: string;
-      lat?: string;
-      lon?: string;
-    }>;
-    const out: MosqueItem[] = [];
-    for (const row of Array.isArray(rows) ? rows : []) {
-      const rLat = Number(row.lat);
-      const rLng = Number(row.lon);
-      if (!Number.isFinite(rLat) || !Number.isFinite(rLng)) continue;
-      const dist = haversineMeters(lat, lng, rLat, rLng);
-      if (dist > radius) continue;
-      const name = (row.name || row.display_name?.split(',')[0] || 'Masjid').trim();
-      out.push({
-        id: `nom-${row.place_id ?? `${rLat},${rLng}`}`,
-        name,
-        address: row.display_name || 'Alamat tersedia di peta',
-        lat: rLat,
-        lng: rLng,
-        distanceMeters: dist,
-        category: classifyMosqueCategory(name),
-      });
-    }
-    return out;
-  };
-
   const settled = await Promise.allSettled([
-    queryPhoton('masjid'),
-    queryPhoton('musholla'),
-    queryNominatim(),
+    queryArcGis(),
+    queryArcGis('masjid'),
+    queryArcGis('musholla'),
+    queryPhoton('masjid', true),
+    queryPhoton('musholla', true),
+    queryPhoton('masjid', false),
   ]);
 
-  const combined: MosqueItem[] = [];
-  for (const s of settled) {
-    if (s.status === 'fulfilled') combined.push(...s.value);
-  }
-  const seen = new Set<string>();
-  const deduped: MosqueItem[] = [];
-  for (const item of combined) {
-    const key = `${item.lat.toFixed(4)},${item.lng.toFixed(4)}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    deduped.push(item);
-  }
-  deduped.sort((a, b) => a.distanceMeters - b.distanceMeters);
-  return deduped.slice(0, 30);
+  const lists = settled
+    .filter((s): s is PromiseFulfilledResult<MosqueItem[]> => s.status === 'fulfilled')
+    .map((s) => s.value);
+
+  return mergeMosqueLists(lists, 30);
 }
 
-async function fetchFallbackMosques(
+async function fetchServerMosques(
   lat: number,
   lng: number,
   radius: number,
   signal?: AbortSignal
 ): Promise<MosqueItem[]> {
   try {
-    const res = await fetch(
+    const res = await fetchWithTimeout(
       `/api/nearby-mosques?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(
         lng
       )}&radius=${encodeURIComponent(radius)}`,
-      { signal }
+      undefined,
+      6500,
+      signal
     );
     if (isJsonResponse(res)) {
       const data = (await res.json()) as { mosques?: MosqueItem[] };
-      if (Array.isArray(data.mosques) && data.mosques.length > 0) {
+      if (Array.isArray(data.mosques)) {
         return data.mosques;
       }
     }
   } catch (err) {
-    if ((err as { name?: string })?.name === 'AbortError') throw err;
+    if ((err as { name?: string })?.name === 'AbortError' && signal?.aborted) throw err;
   }
-  return fetchDirectBrowserMosques(lat, lng, radius, signal);
+  return [];
 }
 
 async function fetchFallbackRoute(
@@ -700,6 +773,8 @@ export function MasjidTerdekatPage() {
   const [mosques, setMosques] = useState<MosqueItem[]>([]);
   const [searching, setSearching] = useState(true);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
+  const googlePlacesWonRef = useRef(false);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [routeTarget, setRouteTarget] = useState<MosqueItem | null>(null);
@@ -739,25 +814,73 @@ export function MasjidTerdekatPage() {
   const useJsSdk = Boolean(apiKey) && !sdkFailed;
   const useKeylessEmbed = configLoaded && !useJsSdk;
 
-  // Always load nearby mosques via reliable server proxy (Google Places API New + OSM/Overpass fallback)
-  // so daftar masjid & pin selalu tampil cepat meskipun Maps Places JS SDK lambat atau diblokir browser.
+  const handleGooglePlacesResult = useCallback((items: MosqueItem[]) => {
+    if (items.length > 0) {
+      googlePlacesWonRef.current = true;
+      setMosques(items);
+      setSearchError(null);
+    }
+  }, []);
+
+  // Run server proxy AND direct CORS browser search (ArcGIS + Photon) in parallel
+  // so daftar masjid loads in <1s on both AI Studio and Vercel without waiting on slow mirrors.
   useEffect(() => {
     const controller = new AbortController();
+    googlePlacesWonRef.current = false;
     setMosques([]);
     setSearching(true);
     setSearchError(null);
 
-    fetchFallbackMosques(location.lat, location.lng, radius, controller.signal)
-      .then((items) => {
-        if (items.length > 0) {
-          setMosques(items);
+    let serverItems: MosqueItem[] = [];
+    let browserItems: MosqueItem[] = [];
+    let resolvedAny = false;
+
+    const applyMerged = () => {
+      if (controller.signal.aborted || googlePlacesWonRef.current) return;
+      const merged = mergeMosqueLists([serverItems, browserItems], 30);
+      if (merged.length > 0) {
+        resolvedAny = true;
+        setMosques(merged);
+        setSearchError(null);
+        setSearching(false);
+      }
+    };
+
+    const serverTask = fetchServerMosques(location.lat, location.lng, radius, controller.signal).then(
+      (items) => {
+        serverItems = items;
+        applyMerged();
+      }
+    );
+
+    const browserTask = fetchDirectBrowserMosques(
+      location.lat,
+      location.lng,
+      radius,
+      controller.signal
+    ).then((items) => {
+      browserItems = items;
+      applyMerged();
+    });
+
+    Promise.allSettled([serverTask, browserTask])
+      .then(() => {
+        if (controller.signal.aborted) return;
+        applyMerged();
+        if (!resolvedAny && !googlePlacesWonRef.current) {
+          setMosques((prev) => {
+            if (prev.length === 0) {
+              setSearchError(null);
+            }
+            return prev;
+          });
         }
       })
       .catch((err) => {
         if ((err as { name?: string })?.name === 'AbortError') return;
         setMosques((prev) => {
-          if (prev.length === 0) {
-            setSearchError('Gagal memuat daftar masjid sekitar. Coba segarkan kembali.');
+          if (prev.length === 0 && !googlePlacesWonRef.current) {
+            setSearchError('Gagal memuat daftar masjid sekitar. Coba muat ulang.');
           }
           return prev;
         });
@@ -767,7 +890,7 @@ export function MasjidTerdekatPage() {
       });
 
     return () => controller.abort();
-  }, [location.lat, location.lng, radius]);
+  }, [location.lat, location.lng, radius, retryTick]);
 
   // In keyless Google Maps Embed mode, also populate route ETA banner via /api/route
   useEffect(() => {
@@ -1021,7 +1144,7 @@ export function MasjidTerdekatPage() {
                   routeTarget={routeTarget}
                   recenterSignal={recenterSignal}
                   onSelectMosque={setSelectedId}
-                  onMosquesResult={setMosques}
+                  onMosquesResult={handleGooglePlacesResult}
                   onSearchingChange={setSearching}
                   onSearchError={setSearchError}
                   onRouteInfoChange={setRouteInfo}
@@ -1135,8 +1258,15 @@ export function MasjidTerdekatPage() {
         {/* Results List */}
         <div className="space-y-2.5">
           {searchError && (
-            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-xs font-semibold text-amber-900">
-              {searchError}
+            <div className="flex items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-xs font-semibold text-amber-900">
+              <span>{searchError}</span>
+              <button
+                type="button"
+                onClick={() => setRetryTick((t) => t + 1)}
+                className="shrink-0 rounded-lg bg-amber-900 px-3 py-1.5 text-[11px] font-bold text-white active:scale-95"
+              >
+                Muat Ulang
+              </button>
             </div>
           )}
 
@@ -1146,18 +1276,27 @@ export function MasjidTerdekatPage() {
                 Tidak ditemukan masjid dalam radius {radius / 1000} km
               </p>
               <p className="mt-1 text-[11px] text-gray-500">
-                Coba perluas radius pencarian atau perbarui lokasi GPS Anda.
+                Coba perluas radius pencarian atau muat ulang daftar masjid.
               </p>
-              {radius < 10000 && (
+              <div className="mt-3 flex items-center justify-center gap-2">
+                {radius < 10000 && (
+                  <button
+                    type="button"
+                    onClick={() => setRadius(radius < 5000 ? 5000 : 10000)}
+                    className="rounded-xl px-4 py-2 text-xs font-bold text-white active:scale-95"
+                    style={{ backgroundColor: NAVY }}
+                  >
+                    Perluas ke {radius < 5000 ? '5 km' : '10 km'}
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => setRadius(radius < 5000 ? 5000 : 10000)}
-                  className="mt-3 rounded-xl px-4 py-2 text-xs font-bold text-white active:scale-95"
-                  style={{ backgroundColor: NAVY }}
+                  onClick={() => setRetryTick((t) => t + 1)}
+                  className="rounded-xl border border-gray-200 bg-gray-50 px-4 py-2 text-xs font-bold text-gray-700 active:scale-95"
                 >
-                  Perluas ke {radius < 5000 ? '5 km' : '10 km'}
+                  Muat Ulang
                 </button>
-              )}
+              </div>
             </div>
           )}
 

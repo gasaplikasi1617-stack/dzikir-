@@ -35,6 +35,13 @@ interface PhotonFeature {
   };
 }
 
+const MOSQUE_NAME_RE =
+  /(masjid|mesjid|mushol+a|musal+a|mushalla|mosque|surau|langgar|jami|baitul|nurul|darul|islamic|istiqlal|\b(al|ar|as|at|an|ash)[- ])/i;
+
+function isGenericName(name: string): boolean {
+  return /^(masjid|mesjid|mushol+a|musal+a|mushalla|mosque)$/i.test(name.trim());
+}
+
 function readParam(val: string | string[] | undefined): string {
   return Array.isArray(val) ? (val[0] ?? '') : (val ?? '');
 }
@@ -69,12 +76,40 @@ function formatPhotonAddress(p: NonNullable<PhotonFeature['properties']>): strin
   return parts.length > 0 ? parts.join(', ') : 'Alamat tersedia di peta';
 }
 
+function mergeMosqueItems(lists: MosqueApiItem[][], limit = 30): MosqueApiItem[] {
+  const byCoord = new Map<string, MosqueApiItem>();
+  for (const list of lists) {
+    for (const item of list) {
+      const key = `${item.lat.toFixed(4)},${item.lng.toFixed(4)}`;
+      const existing = byCoord.get(key);
+      if (!existing) {
+        byCoord.set(key, item);
+        continue;
+      }
+      const existingGeneric = isGenericName(existing.name);
+      const nextGeneric = isGenericName(item.name);
+      if (
+        (existingGeneric && !nextGeneric) ||
+        (existingGeneric === nextGeneric &&
+          existing.address === 'Alamat tersedia di peta' &&
+          item.address !== 'Alamat tersedia di peta')
+      ) {
+        byCoord.set(key, item);
+      }
+    }
+  }
+  const items = Array.from(byCoord.values());
+  items.sort((a, b) => a.distanceMeters - b.distanceMeters);
+  return items.slice(0, limit);
+}
+
 async function fetchPhotonQuery(
   query: string,
   lat: number,
   lng: number,
-  radiusMeters: number
-): Promise<PhotonFeature[]> {
+  radiusMeters: number,
+  withTag: boolean
+): Promise<MosqueApiItem[]> {
   const latDelta = Math.max(0.015, (radiusMeters / 111320) * 1.35);
   const cosLat = Math.max(0.2, Math.cos((lat * Math.PI) / 180));
   const lngDelta = Math.max(0.015, (radiusMeters / (111320 * cosLat)) * 1.35);
@@ -84,16 +119,88 @@ async function fetchPhotonQuery(
 
   const url =
     `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}` +
-    `&osm_tag=amenity:place_of_worship` +
-    `&bbox=${bbox}&lat=${lat}&lon=${lng}&limit=30`;
+    (withTag ? `&osm_tag=amenity:place_of_worship&bbox=${bbox}` : '') +
+    `&lat=${lat}&lon=${lng}&limit=30`;
 
   const res = await fetch(url, {
     headers: { 'User-Agent': 'PengingatDzikirPWA/1.0' },
-    signal: AbortSignal.timeout(5500),
+    signal: AbortSignal.timeout(4000),
   });
   if (!res.ok) return [];
   const json = (await res.json()) as { features?: PhotonFeature[] };
-  return Array.isArray(json.features) ? json.features : [];
+  const out: MosqueApiItem[] = [];
+  for (const f of json.features ?? []) {
+    const coords = f.geometry?.coordinates;
+    if (!coords || coords.length < 2) continue;
+    const [fLng, fLat] = coords;
+    if (!Number.isFinite(fLat) || !Number.isFinite(fLng)) continue;
+    const dist = haversineMeters(lat, lng, fLat, fLng);
+    if (dist > radiusMeters) continue;
+    const props = f.properties ?? {};
+    const name = (props.name ?? '').trim() || 'Masjid';
+    if (!withTag && !MOSQUE_NAME_RE.test(name)) continue;
+    out.push({
+      id: props.osm_id
+        ? `${props.osm_type ?? 'n'}-${props.osm_id}`
+        : `${fLat.toFixed(4)},${fLng.toFixed(4)}`,
+      name,
+      address: formatPhotonAddress(props),
+      lat: fLat,
+      lng: fLng,
+      distanceMeters: dist,
+      category: classify(name),
+    });
+  }
+  return out;
+}
+
+async function fetchArcGisMosques(
+  lat: number,
+  lng: number,
+  radiusMeters: number,
+  singleLine?: string
+): Promise<MosqueApiItem[]> {
+  const params = new URLSearchParams({
+    f: 'json',
+    category: 'Mosque',
+    location: `${lng},${lat}`,
+    maxLocations: '30',
+    outFields: 'PlaceName,Place_addr,Type',
+  });
+  if (singleLine) params.set('singleLine', singleLine);
+
+  const res = await fetch(
+    `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?${params.toString()}`,
+    { signal: AbortSignal.timeout(4000) }
+  );
+  if (!res.ok) return [];
+  const json = (await res.json()) as {
+    candidates?: Array<{
+      address?: string;
+      location?: { x?: number; y?: number };
+      attributes?: { PlaceName?: string; Place_addr?: string };
+    }>;
+  };
+  const out: MosqueApiItem[] = [];
+  for (const c of json.candidates ?? []) {
+    const pLat = c.location?.y;
+    const pLng = c.location?.x;
+    if (typeof pLat !== 'number' || typeof pLng !== 'number') continue;
+    const dist = haversineMeters(lat, lng, pLat, pLng);
+    if (dist > radiusMeters) continue;
+    const name = (c.attributes?.PlaceName || c.address || 'Masjid').trim();
+    if (!MOSQUE_NAME_RE.test(name)) continue;
+    out.push({
+      id: `arc-${pLat.toFixed(5)},${pLng.toFixed(5)}`,
+      name,
+      address: c.attributes?.Place_addr || 'Alamat tersedia di peta',
+      lat: pLat,
+      lng: pLng,
+      distanceMeters: dist,
+      category: classify(name),
+    });
+  }
+  return out;
 }
 
 export default async function handler(req: ApiReq, res: ApiRes) {
@@ -129,7 +236,7 @@ export default async function handler(req: ApiReq, res: ApiRes) {
             circle: { center: { latitude: lat, longitude: lng }, radius },
           },
         }),
-        signal: AbortSignal.timeout(5500),
+        signal: AbortSignal.timeout(4000),
       });
 
       if (gRes.ok) {
@@ -162,9 +269,7 @@ export default async function handler(req: ApiReq, res: ApiRes) {
         }
 
         if (googleItems.length > 0) {
-          const mosqueRe =
-            /(masjid|mesjid|mushol+a|musal+a|mushalla|mosque|surau|langgar|jami|baitul|nurul|darul|islamic|istiqlal|agung|al[- ]|ar[- ]|as[- ]|at[- ]|an[- ]|ash[- ])/i;
-          const cleanGoogle = googleItems.filter((item) => mosqueRe.test(item.name));
+          const cleanGoogle = googleItems.filter((item) => MOSQUE_NAME_RE.test(item.name));
           const finalGoogle = cleanGoogle.length >= 3 ? cleanGoogle : googleItems;
           finalGoogle.sort((a, b) => a.distanceMeters - b.distanceMeters);
           res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=600');
@@ -173,29 +278,23 @@ export default async function handler(req: ApiReq, res: ApiRes) {
         }
       }
     } catch {
-      // proceed to OSM fallback
+      // proceed to multi-source fallback
     }
   }
 
-  // 2. Multi-source OpenStreetMap fallback (Overpass + Photon + Nominatim)
-  const latDelta = Math.max(0.015, (radius / 111320) * 1.35);
-  const cosLat = Math.max(0.2, Math.cos((lat * Math.PI) / 180));
-  const lngDelta = Math.max(0.015, (radius / (111320 * cosLat)) * 1.35);
-  const viewbox = `${(lng - lngDelta).toFixed(5)},${(lat + latDelta).toFixed(5)},${(
-    lng + lngDelta
-  ).toFixed(5)},${(lat - latDelta).toFixed(5)}`;
-
-  const overpassQuery = `[out:json][timeout:6];(node["amenity"="place_of_worship"]["religion"="muslim"](around:${radius},${lat},${lng});way["amenity"="place_of_worship"]["religion"="muslim"](around:${radius},${lat},${lng}););out center 30;`;
+  // 2. Multi-source fallback (Overpass + Photon + ArcGIS) with fast 3.5-4s timeout budget
+  const overpassQuery = `[out:json][timeout:4];(node["amenity"="place_of_worship"]["religion"="muslim"](around:${radius},${lat},${lng});way["amenity"="place_of_worship"]["religion"="muslim"](around:${radius},${lat},${lng}););out center 30;`;
 
   const fetchOverpass = async (endpoint: string): Promise<MosqueApiItem[]> => {
     const ov = await fetch(endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',
+        Accept: 'application/json',
         'User-Agent': 'PengingatDzikirPWA/1.0',
       },
       body: 'data=' + encodeURIComponent(overpassQuery),
-      signal: AbortSignal.timeout(5500),
+      signal: AbortSignal.timeout(3500),
     });
     if (!ov.ok) return [];
     const json = (await ov.json()) as {
@@ -231,97 +330,24 @@ export default async function handler(req: ApiReq, res: ApiRes) {
     return out;
   };
 
-  const fetchNominatimMosques = async (query: string): Promise<MosqueApiItem[]> => {
-    const r = await fetch(
-      `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(
-        query
-      )}&bounded=1&limit=25&viewbox=${viewbox}&accept-language=id`,
-      {
-        headers: { 'User-Agent': 'PengingatDzikirPWA/1.0' },
-        signal: AbortSignal.timeout(5000),
-      }
-    );
-    if (!r.ok) return [];
-    const rows = (await r.json()) as Array<{
-      place_id?: number;
-      name?: string;
-      display_name?: string;
-      lat?: string;
-      lon?: string;
-    }>;
-    const out: MosqueApiItem[] = [];
-    for (const row of Array.isArray(rows) ? rows : []) {
-      const rLat = Number(row.lat);
-      const rLng = Number(row.lon);
-      if (!Number.isFinite(rLat) || !Number.isFinite(rLng)) continue;
-      const dist = haversineMeters(lat, lng, rLat, rLng);
-      if (dist > radius) continue;
-      const name = (row.name || row.display_name?.split(',')[0] || 'Masjid').trim();
-      out.push({
-        id: `nom-${row.place_id ?? `${rLat},${rLng}`}`,
-        name,
-        address: row.display_name || 'Alamat tersedia di peta',
-        lat: rLat,
-        lng: rLng,
-        distanceMeters: dist,
-        category: classify(name),
-      });
-    }
-    return out;
-  };
-
   try {
     const settled = await Promise.allSettled([
       fetchOverpass('https://overpass.kumi.systems/api/interpreter'),
       fetchOverpass('https://overpass-api.de/api/interpreter'),
-      fetchPhotonQuery('masjid', lat, lng, radius),
-      fetchPhotonQuery('musholla', lat, lng, radius),
-      fetchNominatimMosques('masjid'),
+      fetchPhotonQuery('masjid', lat, lng, radius, true),
+      fetchPhotonQuery('musholla', lat, lng, radius, true),
+      fetchPhotonQuery('masjid', lat, lng, radius, false),
+      fetchArcGisMosques(lat, lng, radius),
+      fetchArcGisMosques(lat, lng, radius, 'masjid'),
     ]);
 
-    const combined: MosqueApiItem[] = [];
-    const pushFeatureList = (features: PhotonFeature[]) => {
-      for (const f of features) {
-        const coords = f.geometry?.coordinates;
-        if (!coords || coords.length < 2) continue;
-        const [fLng, fLat] = coords;
-        if (!Number.isFinite(fLat) || !Number.isFinite(fLng)) continue;
-        const dist = haversineMeters(lat, lng, fLat, fLng);
-        if (dist > radius) continue;
-        const props = f.properties ?? {};
-        const name = (props.name ?? '').trim() || 'Masjid';
-        combined.push({
-          id: props.osm_id
-            ? `${props.osm_type ?? 'n'}-${props.osm_id}`
-            : `${fLat.toFixed(4)},${fLng.toFixed(4)}`,
-          name,
-          address: formatPhotonAddress(props),
-          lat: fLat,
-          lng: fLng,
-          distanceMeters: dist,
-          category: classify(name),
-        });
-      }
-    };
+    const lists = settled
+      .filter((s): s is PromiseFulfilledResult<MosqueApiItem[]> => s.status === 'fulfilled')
+      .map((s) => s.value);
 
-    if (settled[0].status === 'fulfilled') combined.push(...settled[0].value);
-    if (settled[1].status === 'fulfilled') combined.push(...settled[1].value);
-    if (settled[2].status === 'fulfilled') pushFeatureList(settled[2].value);
-    if (settled[3].status === 'fulfilled') pushFeatureList(settled[3].value);
-    if (settled[4].status === 'fulfilled') combined.push(...settled[4].value);
-
-    const seenCoord = new Set<string>();
-    const items: MosqueApiItem[] = [];
-    for (const item of combined) {
-      const coordKey = `${item.lat.toFixed(4)},${item.lng.toFixed(4)}`;
-      if (seenCoord.has(coordKey)) continue;
-      seenCoord.add(coordKey);
-      items.push(item);
-    }
-
-    items.sort((a, b) => a.distanceMeters - b.distanceMeters);
+    const top = mergeMosqueItems(lists, 30);
     res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=600');
-    res.status(200).json({ mosques: items.slice(0, 30) });
+    res.status(200).json({ mosques: top });
   } catch {
     res.status(200).json({ mosques: [] });
   }

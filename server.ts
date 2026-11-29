@@ -389,6 +389,53 @@ async function startServer() {
       return out;
     };
 
+    const mosqueNameRe =
+      /(masjid|mesjid|mushol+a|musal+a|mushalla|mosque|surau|langgar|jami|baitul|nurul|darul|islamic|istiqlal|\b(al|ar|as|at|an|ash)[- ])/i;
+
+    const fetchArcGisMosques = async (singleLine?: string): Promise<MosqueApiItem[]> => {
+      const params = new URLSearchParams({
+        f: 'json',
+        category: 'Mosque',
+        location: `${lng},${lat}`,
+        maxLocations: '30',
+        outFields: 'PlaceName,Place_addr,Type',
+      });
+      if (singleLine) params.set('singleLine', singleLine);
+
+      const r = await fetch(
+        `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?${params.toString()}`,
+        { signal: AbortSignal.timeout(4500) }
+      );
+      if (!r.ok) return [];
+      const json = (await r.json()) as {
+        candidates?: Array<{
+          address?: string;
+          location?: { x?: number; y?: number };
+          attributes?: { PlaceName?: string; Place_addr?: string };
+        }>;
+      };
+      const out: MosqueApiItem[] = [];
+      for (const c of json.candidates ?? []) {
+        const pLat = c.location?.y;
+        const pLng = c.location?.x;
+        if (typeof pLat !== 'number' || typeof pLng !== 'number') continue;
+        const dist = haversineMeters(lat, lng, pLat, pLng);
+        if (dist > radius) continue;
+        const name = (c.attributes?.PlaceName || c.address || 'Masjid').trim();
+        if (!mosqueNameRe.test(name)) continue;
+        out.push({
+          id: `arc-${pLat.toFixed(5)},${pLng.toFixed(5)}`,
+          name,
+          address: c.attributes?.Place_addr || 'Alamat tersedia di peta',
+          lat: pLat,
+          lng: pLng,
+          distanceMeters: dist,
+          category: classify(name),
+        });
+      }
+      return out;
+    };
+
     try {
       const settled = await Promise.allSettled([
         fetchOverpass('https://overpass.kumi.systems/api/interpreter'),
@@ -396,6 +443,8 @@ async function startServer() {
         fetchPhotonQuery('masjid', lat, lng, radius),
         fetchPhotonQuery('musholla', lat, lng, radius),
         fetchNominatimMosques('masjid'),
+        fetchArcGisMosques(),
+        fetchArcGisMosques('masjid'),
       ]);
 
       const combined: MosqueApiItem[] = [];
@@ -428,15 +477,31 @@ async function startServer() {
       if (settled[2].status === 'fulfilled') pushFeatureList(settled[2].value);
       if (settled[3].status === 'fulfilled') pushFeatureList(settled[3].value);
       if (settled[4].status === 'fulfilled') combined.push(...settled[4].value);
+      if (settled[5].status === 'fulfilled') combined.push(...settled[5].value);
+      if (settled[6].status === 'fulfilled') combined.push(...settled[6].value);
 
-      const seenCoord = new Set<string>();
-      const items: MosqueApiItem[] = [];
+      const isGenericName = (n: string) =>
+        /^(masjid|mesjid|mushol+a|musal+a|mushalla|mosque)$/i.test(n.trim());
+      const byCoord = new Map<string, MosqueApiItem>();
       for (const item of combined) {
         const coordKey = `${item.lat.toFixed(4)},${item.lng.toFixed(4)}`;
-        if (seenCoord.has(coordKey)) continue;
-        seenCoord.add(coordKey);
-        items.push(item);
+        const existing = byCoord.get(coordKey);
+        if (!existing) {
+          byCoord.set(coordKey, item);
+          continue;
+        }
+        const exGen = isGenericName(existing.name);
+        const nxGen = isGenericName(item.name);
+        if (
+          (exGen && !nxGen) ||
+          (exGen === nxGen &&
+            existing.address === 'Alamat tersedia di peta' &&
+            item.address !== 'Alamat tersedia di peta')
+        ) {
+          byCoord.set(coordKey, item);
+        }
       }
+      const items = Array.from(byCoord.values());
 
       items.sort((a, b) => a.distanceMeters - b.distanceMeters);
       const top = items.slice(0, 30);
