@@ -286,7 +286,10 @@ async function resolveGpsPlaceName(lat: number, lng: number): Promise<string> {
       `/api/reverse-geocode?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`,
       { signal: AbortSignal.timeout(4000) }
     );
-    if (serverRes.ok) {
+    if (
+      serverRes.ok &&
+      (serverRes.headers.get('content-type') ?? '').toLowerCase().includes('application/json')
+    ) {
       const json = (await serverRes.json()) as { name?: string };
       const cleaned = (json.name ?? '').trim();
       if (cleaned) return cleaned;

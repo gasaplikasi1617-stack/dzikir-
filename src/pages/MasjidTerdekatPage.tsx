@@ -98,21 +98,140 @@ function isQuotaError(err: unknown): boolean {
   );
 }
 
+function isJsonResponse(res: Response): boolean {
+  return res.ok && (res.headers.get('content-type') ?? '').toLowerCase().includes('application/json');
+}
+
+async function fetchDirectBrowserMosques(
+  lat: number,
+  lng: number,
+  radius: number,
+  signal?: AbortSignal
+): Promise<MosqueItem[]> {
+  const latDelta = Math.max(0.015, (radius / 111320) * 1.35);
+  const cosLat = Math.max(0.2, Math.cos((lat * Math.PI) / 180));
+  const lngDelta = Math.max(0.015, (radius / (111320 * cosLat)) * 1.35);
+  const bbox = `${(lng - lngDelta).toFixed(5)},${(lat - latDelta).toFixed(5)},${(
+    lng + lngDelta
+  ).toFixed(5)},${(lat + latDelta).toFixed(5)}`;
+  const viewbox = `${(lng - lngDelta).toFixed(5)},${(lat + latDelta).toFixed(5)},${(
+    lng + lngDelta
+  ).toFixed(5)},${(lat - latDelta).toFixed(5)}`;
+
+  const queryPhoton = async (q: string): Promise<MosqueItem[]> => {
+    const r = await fetch(
+      `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&osm_tag=amenity:place_of_worship&bbox=${bbox}&lat=${lat}&lon=${lng}&limit=25`,
+      { signal }
+    );
+    if (!r.ok) return [];
+    const j = (await r.json()) as {
+      features?: Array<{
+        geometry?: { coordinates?: [number, number] };
+        properties?: { osm_id?: number; osm_type?: string; name?: string; street?: string; district?: string; city?: string };
+      }>;
+    };
+    const out: MosqueItem[] = [];
+    for (const f of j.features ?? []) {
+      const coords = f.geometry?.coordinates;
+      if (!coords || coords.length < 2) continue;
+      const [fLng, fLat] = coords;
+      if (!Number.isFinite(fLat) || !Number.isFinite(fLng)) continue;
+      const dist = haversineMeters(lat, lng, fLat, fLng);
+      if (dist > radius) continue;
+      const p = f.properties ?? {};
+      const name = (p.name ?? '').trim() || 'Masjid';
+      out.push({
+        id: p.osm_id ? `${p.osm_type ?? 'n'}-${p.osm_id}` : `${fLat.toFixed(4)},${fLng.toFixed(4)}`,
+        name,
+        address: [p.street, p.district, p.city].filter(Boolean).join(', ') || 'Alamat tersedia di peta',
+        lat: fLat,
+        lng: fLng,
+        distanceMeters: dist,
+        category: classifyMosqueCategory(name),
+      });
+    }
+    return out;
+  };
+
+  const queryNominatim = async (): Promise<MosqueItem[]> => {
+    const r = await fetch(
+      `https://nominatim.openstreetmap.org/search?format=jsonv2&q=masjid&bounded=1&limit=25&viewbox=${viewbox}&accept-language=id`,
+      { signal }
+    );
+    if (!r.ok) return [];
+    const rows = (await r.json()) as Array<{
+      place_id?: number;
+      name?: string;
+      display_name?: string;
+      lat?: string;
+      lon?: string;
+    }>;
+    const out: MosqueItem[] = [];
+    for (const row of Array.isArray(rows) ? rows : []) {
+      const rLat = Number(row.lat);
+      const rLng = Number(row.lon);
+      if (!Number.isFinite(rLat) || !Number.isFinite(rLng)) continue;
+      const dist = haversineMeters(lat, lng, rLat, rLng);
+      if (dist > radius) continue;
+      const name = (row.name || row.display_name?.split(',')[0] || 'Masjid').trim();
+      out.push({
+        id: `nom-${row.place_id ?? `${rLat},${rLng}`}`,
+        name,
+        address: row.display_name || 'Alamat tersedia di peta',
+        lat: rLat,
+        lng: rLng,
+        distanceMeters: dist,
+        category: classifyMosqueCategory(name),
+      });
+    }
+    return out;
+  };
+
+  const settled = await Promise.allSettled([
+    queryPhoton('masjid'),
+    queryPhoton('musholla'),
+    queryNominatim(),
+  ]);
+
+  const combined: MosqueItem[] = [];
+  for (const s of settled) {
+    if (s.status === 'fulfilled') combined.push(...s.value);
+  }
+  const seen = new Set<string>();
+  const deduped: MosqueItem[] = [];
+  for (const item of combined) {
+    const key = `${item.lat.toFixed(4)},${item.lng.toFixed(4)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    deduped.push(item);
+  }
+  deduped.sort((a, b) => a.distanceMeters - b.distanceMeters);
+  return deduped.slice(0, 30);
+}
+
 async function fetchFallbackMosques(
   lat: number,
   lng: number,
   radius: number,
   signal?: AbortSignal
 ): Promise<MosqueItem[]> {
-  const res = await fetch(
-    `/api/nearby-mosques?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(
-      lng
-    )}&radius=${encodeURIComponent(radius)}`,
-    { signal }
-  );
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const data = (await res.json()) as { mosques?: MosqueItem[] };
-  return Array.isArray(data.mosques) ? data.mosques : [];
+  try {
+    const res = await fetch(
+      `/api/nearby-mosques?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(
+        lng
+      )}&radius=${encodeURIComponent(radius)}`,
+      { signal }
+    );
+    if (isJsonResponse(res)) {
+      const data = (await res.json()) as { mosques?: MosqueItem[] };
+      if (Array.isArray(data.mosques) && data.mosques.length > 0) {
+        return data.mosques;
+      }
+    }
+  } catch (err) {
+    if ((err as { name?: string })?.name === 'AbortError') throw err;
+  }
+  return fetchDirectBrowserMosques(lat, lng, radius, signal);
 }
 
 async function fetchFallbackRoute(
@@ -126,27 +245,75 @@ async function fetchFallbackRoute(
   durationSeconds: number;
   source: 'osrm' | 'direct';
 }> {
-  const res = await fetch(
-    `/api/route?fromLat=${encodeURIComponent(origin.lat)}&fromLng=${encodeURIComponent(
-      origin.lng
-    )}&toLat=${encodeURIComponent(dest.lat)}&toLng=${encodeURIComponent(
-      dest.lng
-    )}&mode=${travelMode}`,
-    { signal }
-  );
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const data = (await res.json()) as {
-    coordinates?: Array<[number, number]>;
-    distanceMeters?: number;
-    durationSeconds?: number;
-    source?: 'osrm' | 'direct';
-  };
+  try {
+    const res = await fetch(
+      `/api/route?fromLat=${encodeURIComponent(origin.lat)}&fromLng=${encodeURIComponent(
+        origin.lng
+      )}&toLat=${encodeURIComponent(dest.lat)}&toLng=${encodeURIComponent(
+        dest.lng
+      )}&mode=${travelMode}`,
+      { signal }
+    );
+    if (isJsonResponse(res)) {
+      const data = (await res.json()) as {
+        coordinates?: Array<[number, number]>;
+        distanceMeters?: number;
+        durationSeconds?: number;
+        source?: 'osrm' | 'direct';
+      };
+      return {
+        coordinates: Array.isArray(data.coordinates) ? data.coordinates : [],
+        distanceMeters:
+          data.distanceMeters ?? haversineMeters(origin.lat, origin.lng, dest.lat, dest.lng),
+        durationSeconds: data.durationSeconds ?? 120,
+        source: data.source ?? 'direct',
+      };
+    }
+  } catch (err) {
+    if ((err as { name?: string })?.name === 'AbortError') throw err;
+  }
+
+  try {
+    const profile = travelMode === 'walking' ? 'foot' : 'driving';
+    const osrm = await fetch(
+      `https://router.project-osrm.org/route/v1/${profile}/${origin.lng},${origin.lat};${dest.lng},${dest.lat}?overview=full&geometries=geojson`,
+      { signal }
+    );
+    if (osrm.ok) {
+      const json = (await osrm.json()) as {
+        routes?: Array<{
+          distance?: number;
+          duration?: number;
+          geometry?: { coordinates?: Array<[number, number]> };
+        }>;
+      };
+      const route = json.routes?.[0];
+      const coords = route?.geometry?.coordinates;
+      if (route && Array.isArray(coords) && coords.length > 0) {
+        return {
+          coordinates: coords.map(([lng, lat]) => [lat, lng]),
+          distanceMeters: Math.round(
+            route.distance ?? haversineMeters(origin.lat, origin.lng, dest.lat, dest.lng)
+          ),
+          durationSeconds: Math.round(route.duration ?? 60),
+          source: 'osrm',
+        };
+      }
+    }
+  } catch (err) {
+    if ((err as { name?: string })?.name === 'AbortError') throw err;
+  }
+
+  const dist = haversineMeters(origin.lat, origin.lng, dest.lat, dest.lng);
+  const speedMps = travelMode === 'walking' ? 1.3 : 8.3;
   return {
-    coordinates: Array.isArray(data.coordinates) ? data.coordinates : [],
-    distanceMeters:
-      data.distanceMeters ?? haversineMeters(origin.lat, origin.lng, dest.lat, dest.lng),
-    durationSeconds: data.durationSeconds ?? 120,
-    source: data.source ?? 'direct',
+    coordinates: [
+      [origin.lat, origin.lng],
+      [dest.lat, dest.lng],
+    ],
+    distanceMeters: dist,
+    durationSeconds: Math.max(60, Math.round(dist / speedMps)),
+    source: 'direct',
   };
 }
 
@@ -550,7 +717,7 @@ export function MasjidTerdekatPage() {
     let cancelled = false;
     fetch('/api/maps-config')
       .then(async (res) => {
-        if (!res.ok) return { apiKey: '' };
+        if (!isJsonResponse(res)) return { apiKey: '' };
         return (await res.json()) as { apiKey?: string };
       })
       .then((data) => {
