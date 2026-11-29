@@ -8,7 +8,9 @@ import { ADZAN_SOUNDS, scheduleTestAdzan, triggerTestAdzan } from '../utils/adza
 import { showToast } from '../utils/dzikirStorage';
 import {
   CALCULATION_METHODS,
+  autoDetectGpsIfNeeded,
   detectGpsLocation,
+  formatCityDisplayName,
   formatClock,
   formatCountdown,
   formatHijriDate,
@@ -41,6 +43,7 @@ export function JadwalSholatPage() {
   );
 
   useEffect(() => {
+    void autoDetectGpsIfNeeded();
     const timer = window.setInterval(() => setNow(new Date()), 1000);
     const u1 = subscribeLocationChange(() => setLocation(getStoredLocation()));
     const u2 = subscribeAdzanSettings(() => setSettings(getAdzanSettings()));
@@ -90,11 +93,11 @@ export function JadwalSholatPage() {
     try {
       const next = await detectGpsLocation();
       setLocation(next);
-      showToast('Lokasi GPS Diperbarui', `Jadwal sholat disesuaikan ke ${next.name}.`, 2400);
+      showToast('Lokasi GPS Diperbarui', `Jadwal sholat disesuaikan ke ${formatCityDisplayName(next)}.`, 2400);
     } catch {
       showToast(
         'Akses GPS Gagal',
-        'Aktifkan izin lokasi di browser atau pilih kota lewat Pengaturan.',
+        'Aktifkan izin lokasi di browser agar jadwal mengikuti lokasi GPS Anda.',
         2600
       );
     } finally {
@@ -173,7 +176,7 @@ export function JadwalSholatPage() {
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
               <p className="truncate text-sm font-extrabold" style={{ color: NAVY }}>
-                {location.name}
+                {formatCityDisplayName(location)}
               </p>
               <span
                 className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold"
@@ -183,7 +186,7 @@ export function JadwalSholatPage() {
                     : { backgroundColor: '#EEF3F9', color: NAVY }
                 }
               >
-                {location.source === 'gps' ? 'GPS' : 'Manual'}
+                {location.source === 'gps' ? 'GPS' : 'Default'}
               </span>
             </div>
             <p className="truncate text-[11px] tabular-nums text-gray-500">

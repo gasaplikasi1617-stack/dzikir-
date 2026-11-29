@@ -16,11 +16,10 @@ import {
 import { showToast } from '../utils/dzikirStorage';
 import {
   CALCULATION_METHODS,
-  INDONESIAN_CITIES,
   detectGpsLocation,
+  formatCityDisplayName,
   getAdzanSettings,
   saveAdzanSettings,
-  saveLocation,
   subscribeAdzanSettings,
   subscribeLocationChange,
   getStoredLocation,
@@ -103,11 +102,11 @@ export function AdzanSettingsSheet({
     try {
       const next = await detectGpsLocation();
       setLocation(next);
-      showToast('Lokasi GPS Aktif', `Jadwal sholat & adzan disesuaikan ke ${next.name}.`, 2400);
+      showToast('Lokasi GPS Aktif', `Jadwal sholat & adzan disesuaikan ke ${formatCityDisplayName(next)}.`, 2400);
     } catch {
       showToast(
         'Gagal Mengakses GPS',
-        'Pastikan izin lokasi browser aktif atau pilih kota secara manual di bawah.',
+        'Pastikan izin lokasi browser aktif lalu coba perbarui GPS kembali.',
         2800
       );
     } finally {
@@ -196,7 +195,7 @@ export function AdzanSettingsSheet({
                     : { backgroundColor: '#EEF3F9', color: NAVY }
                 }
               >
-                {location.source === 'gps' ? 'GPS Aktif' : 'Kota Manual'}
+                {location.source === 'gps' ? 'GPS Aktif' : 'Default'}
               </span>
             </div>
 
@@ -210,7 +209,7 @@ export function AdzanSettingsSheet({
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-bold" style={{ color: NAVY }}>
-                    {location.name}
+                    {formatCityDisplayName(location)}
                   </p>
                   <p className="text-[11px] tabular-nums text-gray-500">
                     Koordinat: {location.lat.toFixed(4)}, {location.lng.toFixed(4)}
@@ -231,33 +230,6 @@ export function AdzanSettingsSheet({
                 />
                 {locating ? 'Mendeteksi lokasi GPS…' : 'Perbarui Lokasi dengan GPS'}
               </button>
-
-              <p className="mt-3 text-[10px] font-semibold uppercase tracking-wide text-gray-400">
-                Atau pilih kota cepat:
-              </p>
-              <div className="mt-1.5 grid grid-cols-3 gap-1.5">
-                {INDONESIAN_CITIES.slice(0, 9).map((c) => {
-                  const active = location.name === c.name && location.source !== 'gps';
-                  return (
-                    <button
-                      key={c.name}
-                      type="button"
-                      onClick={() => {
-                        saveLocation({ ...c, source: 'city', updatedAt: Date.now() });
-                        showToast('Lokasi Diperbarui', `Jadwal disesuaikan ke ${c.name}.`, 1800);
-                      }}
-                      className="truncate rounded-lg border px-2 py-1.5 text-[11px] font-semibold"
-                      style={
-                        active
-                          ? { borderColor: GOLD, backgroundColor: `${GOLD}22`, color: NAVY }
-                          : { borderColor: '#e5e7eb', backgroundColor: '#fff', color: '#4b5563' }
-                      }
-                    >
-                      {c.name}
-                    </button>
-                  );
-                })}
-              </div>
             </div>
           </section>
 

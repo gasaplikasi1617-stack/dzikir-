@@ -15,10 +15,10 @@ import { TrackerFab } from '../components/TrackerFab';
 import { GOLD, NAVY } from '../data/dzikirMeta';
 import { showToast } from '../utils/dzikirStorage';
 import {
-  INDONESIAN_CITIES,
+  autoDetectGpsIfNeeded,
   detectGpsLocation,
+  formatCityDisplayName,
   getStoredLocation,
-  saveLocation,
   subscribeLocationChange,
   type UserLocation,
 } from '../utils/prayerAndHijri';
@@ -225,13 +225,20 @@ function GoogleMapBridge({
     map.fitBounds(bounds, { top: 28, right: 28, bottom: 28, left: 28 });
   }, [map, filteredMosques, location.lat, location.lng, routeTarget, selectedId]);
 
-  // Search nearby mosques via Google Places API (New) with resilient fallback
+  // Search nearby mosques via Google Places API (New) SDK and merge/fallback cleanly
   useEffect(() => {
     if (!placesLib) return;
     const controller = new AbortController();
     let cancelled = false;
-    onSearchingChange(true);
-    onSearchError(null);
+
+    const extractLatLng = (loc: google.maps.LatLng | google.maps.LatLngLiteral | undefined | null) => {
+      if (!loc) return null;
+      const latVal = typeof loc.lat === 'function' ? loc.lat() : loc.lat;
+      const lngVal = typeof loc.lng === 'function' ? loc.lng() : loc.lng;
+      return typeof latVal === 'number' && typeof lngVal === 'number'
+        ? { lat: latVal, lng: lngVal }
+        : null;
+    };
 
     const runSearch = async () => {
       try {
@@ -245,24 +252,24 @@ function GoogleMapBridge({
           rankPreference: placesLib.SearchNearbyRankPreference.DISTANCE,
           language: 'id',
           maxResultCount: 20,
-          internalUsageAttributionIds: [ATTRIBUTION_ID],
         });
 
         if (cancelled) return;
 
         const mapped: MosqueItem[] = (places ?? [])
           .map((p): MosqueItem | null => {
-            const pLat = p.location?.lat();
-            const pLng = p.location?.lng();
-            if (typeof pLat !== 'number' || typeof pLng !== 'number') return null;
+            const coords = extractLatLng(
+              p.location as unknown as google.maps.LatLng | google.maps.LatLngLiteral | undefined
+            );
+            if (!coords) return null;
             const name = (p.displayName ?? '').trim() || 'Masjid';
             return {
-              id: p.id,
+              id: p.id || `${coords.lat.toFixed(5)},${coords.lng.toFixed(5)}`,
               name,
               address: p.formattedAddress ?? 'Alamat tersedia di peta',
-              lat: pLat,
-              lng: pLng,
-              distanceMeters: haversineMeters(location.lat, location.lng, pLat, pLng),
+              lat: coords.lat,
+              lng: coords.lng,
+              distanceMeters: haversineMeters(location.lat, location.lng, coords.lat, coords.lng),
               category: classifyMosqueCategory(name),
               googleMapsUri: p.googleMapsURI ?? undefined,
             };
@@ -270,31 +277,20 @@ function GoogleMapBridge({
           .filter((item): item is MosqueItem => item !== null)
           .sort((a, b) => a.distanceMeters - b.distanceMeters);
 
-        onMosquesResult(mapped);
+        if (mapped.length > 0) {
+          const mosqueRe =
+            /(masjid|mesjid|mushol+a|musal+a|mushalla|mosque|surau|langgar|jami|baitul|nurul|darul|islamic|istiqlal|agung|al[- ]|ar[- ]|as[- ]|at[- ]|an[- ]|ash[- ])/i;
+          const cleanMapped = mapped.filter((m) => mosqueRe.test(m.name));
+          onMosquesResult(cleanMapped.length >= 3 ? cleanMapped : mapped);
+          onSearchError(null);
+        }
         onSearchingChange(false);
-        return;
       } catch (err) {
         if (isQuotaError(err)) {
           window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
         }
-        // Seamless fallback to server nearby-mosques endpoint so map stays functional
-        try {
-          const fallbackItems = await fetchFallbackMosques(
-            location.lat,
-            location.lng,
-            radius,
-            controller.signal
-          );
-          if (!cancelled) {
-            onMosquesResult(fallbackItems);
-          }
-        } catch (fallbackErr) {
-          if ((fallbackErr as { name?: string })?.name === 'AbortError' || cancelled) return;
-          onMosquesResult([]);
-          onSearchError('Gagal memuat daftar masjid sekitar. Coba segarkan kembali.');
-        } finally {
-          if (!cancelled) onSearchingChange(false);
-        }
+        // Fallback request runs directly in MasjidTerdekatPage so pins & list remain active
+        if (!cancelled) onSearchingChange(false);
       }
     };
 
@@ -304,15 +300,8 @@ function GoogleMapBridge({
       cancelled = true;
       controller.abort();
     };
-  }, [
-    placesLib,
-    location.lat,
-    location.lng,
-    radius,
-    onMosquesResult,
-    onSearchingChange,
-    onSearchError,
-  ]);
+  }, [placesLib, location.lat, location.lng, radius, onMosquesResult, onSearchingChange, onSearchError]);
+
 
   // Compute and draw route via Google Routes JS SDK with fallback
   useEffect(() => {
@@ -531,7 +520,6 @@ function GoogleMapBridge({
 export function MasjidTerdekatPage() {
   const [location, setLocation] = useState<UserLocation>(() => getStoredLocation());
   const [locating, setLocating] = useState(false);
-  const [showCityPicker, setShowCityPicker] = useState(false);
   const [radius, setRadius] = useState<number>(3000);
   const [categoryFilter, setCategoryFilter] = useState<'all' | 'masjid' | 'musholla'>('all');
   const [travelMode, setTravelMode] = useState<'walking' | 'driving'>('walking');
@@ -552,6 +540,7 @@ export function MasjidTerdekatPage() {
   const [routing, setRouting] = useState(false);
 
   useEffect(() => {
+    void autoDetectGpsIfNeeded();
     return subscribeLocationChange(() => setLocation(getStoredLocation()));
   }, []);
 
@@ -583,28 +572,35 @@ export function MasjidTerdekatPage() {
   const useJsSdk = Boolean(apiKey) && !sdkFailed;
   const useKeylessEmbed = configLoaded && !useJsSdk;
 
-  // In keyless Google Maps Embed mode, load nearby mosques from /api/nearby-mosques directly
+  // Always load nearby mosques via reliable server proxy (Google Places API New + OSM/Overpass fallback)
+  // so daftar masjid & pin selalu tampil cepat meskipun Maps Places JS SDK lambat atau diblokir browser.
   useEffect(() => {
-    if (!useKeylessEmbed) return;
     const controller = new AbortController();
+    setMosques([]);
     setSearching(true);
     setSearchError(null);
 
     fetchFallbackMosques(location.lat, location.lng, radius, controller.signal)
       .then((items) => {
-        setMosques(items);
+        if (items.length > 0) {
+          setMosques(items);
+        }
       })
       .catch((err) => {
         if ((err as { name?: string })?.name === 'AbortError') return;
-        setMosques([]);
-        setSearchError('Gagal memuat daftar masjid sekitar. Coba segarkan kembali.');
+        setMosques((prev) => {
+          if (prev.length === 0) {
+            setSearchError('Gagal memuat daftar masjid sekitar. Coba segarkan kembali.');
+          }
+          return prev;
+        });
       })
       .finally(() => {
         if (!controller.signal.aborted) setSearching(false);
       });
 
     return () => controller.abort();
-  }, [useKeylessEmbed, location.lat, location.lng, radius]);
+  }, [location.lat, location.lng, radius]);
 
   // In keyless Google Maps Embed mode, also populate route ETA banner via /api/route
   useEffect(() => {
@@ -689,25 +685,20 @@ export function MasjidTerdekatPage() {
       setLocation(next);
       setRouteTarget(null);
       setSelectedId(null);
-      showToast('Lokasi GPS Diperbarui', `Mencari masjid di sekitar ${next.name}.`, 2400);
+      showToast(
+        'Lokasi GPS Diperbarui',
+        `Mencari masjid di sekitar ${formatCityDisplayName(next)}.`,
+        2400
+      );
     } catch {
       showToast(
         'Akses GPS Gagal',
-        'Aktifkan izin lokasi di browser atau pilih kota secara manual.',
+        'Aktifkan izin lokasi di browser agar pencarian menyesuaikan kota Anda.',
         2600
       );
     } finally {
       setLocating(false);
     }
-  };
-
-  const handleSelectCity = (city: UserLocation) => {
-    navigator.vibrate?.(8);
-    saveLocation({ ...city, source: 'city', updatedAt: Date.now() });
-    setShowCityPicker(false);
-    setRouteTarget(null);
-    setSelectedId(null);
-    showToast('Lokasi Diperbarui', `Mencari masjid sekitar ${city.name}.`, 1800);
   };
 
   return (
@@ -743,7 +734,7 @@ export function MasjidTerdekatPage() {
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
                 <p className="truncate text-sm font-extrabold" style={{ color: NAVY }}>
-                  {location.name}
+                  {formatCityDisplayName(location)}
                 </p>
                 <span
                   className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold"
@@ -753,21 +744,13 @@ export function MasjidTerdekatPage() {
                       : { backgroundColor: '#EEF3F9', color: NAVY }
                   }
                 >
-                  {location.source === 'gps' ? 'GPS' : 'Manual'}
+                  {location.source === 'gps' ? 'GPS' : 'Default'}
                 </span>
               </div>
               <p className="truncate text-[11px] tabular-nums text-gray-500">
                 {location.lat.toFixed(4)}, {location.lng.toFixed(4)}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setShowCityPicker((v) => !v)}
-              className="shrink-0 rounded-xl border border-gray-200 bg-gray-50 px-2.5 py-2 text-xs font-bold active:scale-95"
-              style={{ color: NAVY }}
-            >
-              Kota
-            </button>
             <button
               type="button"
               disabled={locating}
@@ -782,29 +765,6 @@ export function MasjidTerdekatPage() {
               <span>{locating ? 'GPS…' : 'GPS'}</span>
             </button>
           </div>
-
-          {showCityPicker && (
-            <div className="mt-3 grid grid-cols-3 gap-1.5 border-t border-gray-100 pt-3">
-              {INDONESIAN_CITIES.map((city) => {
-                const selected = city.name === location.name && location.source !== 'gps';
-                return (
-                  <button
-                    key={city.name}
-                    type="button"
-                    onClick={() => handleSelectCity(city)}
-                    className="truncate rounded-xl px-2 py-2 text-xs font-bold active:scale-95"
-                    style={
-                      selected
-                        ? { backgroundColor: NAVY, color: '#fff' }
-                        : { backgroundColor: '#f3f4f6', color: '#374151' }
-                    }
-                  >
-                    {city.name}
-                  </button>
-                );
-              })}
-            </div>
-          )}
         </div>
 
         {/* Radius & Travel Mode Filter Row */}

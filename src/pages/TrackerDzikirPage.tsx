@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AdzanSettingsSheet } from '../components/AdzanSettingsSheet';
 import { DatePickerSheet } from '../components/DatePickerSheet';
@@ -28,8 +27,9 @@ import {
 import { getDzikirItems, subscribeDzikirTargets } from '../utils/dzikirTargets';
 import { fetchCommunityStats, type CommunityStats } from '../utils/misykatApi';
 import {
-  INDONESIAN_CITIES,
+  autoDetectGpsIfNeeded,
   detectGpsLocation,
+  formatCityDisplayName,
   formatClock,
   formatCountdown,
   formatShortCityName,
@@ -37,14 +37,12 @@ import {
   getNextPrayerInfo,
   getPrayerTimes,
   getStoredLocation,
-  saveLocation,
   subscribeAdzanSettings,
   subscribeLocationChange,
   toDateKey,
   type UserLocation,
 } from '../utils/prayerAndHijri';
 import { getCardinalLabel, getQiblaBearing } from '../utils/qibla';
-import { useSheetDrag } from '../utils/sheetDrag';
 import { getDayFastingInfo, getNextSunnahFast } from '../utils/sunnahFasting';
 
 const FULL_DATE_FMT = new Intl.DateTimeFormat('id-ID', {
@@ -55,17 +53,6 @@ const FULL_DATE_FMT = new Intl.DateTimeFormat('id-ID', {
 });
 
 const DAY_NAMES = ['Mg', 'Sn', 'Sl', 'Rb', 'Km', 'Jm', 'Sb'];
-
-const CITIES: UserLocation[] = [
-  { name: 'Jakarta', lat: -6.2088, lng: 106.8456 },
-  { name: 'Bandung', lat: -6.9175, lng: 107.6191 },
-  { name: 'Surabaya', lat: -7.2575, lng: 112.7521 },
-  { name: 'Yogyakarta', lat: -7.7956, lng: 110.3695 },
-  { name: 'Semarang', lat: -6.9667, lng: 110.4167 },
-  { name: 'Medan', lat: 3.5952, lng: 98.6722 },
-  { name: 'Makassar', lat: -5.1477, lng: 119.4327 },
-  { name: 'Denpasar', lat: -8.6705, lng: 115.2126 },
-];
 
 function formatDurationMs(ms: number): string {
   const totalSec = Math.max(0, Math.round(ms / 1000));
@@ -173,7 +160,7 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
   const [petangProgress, setPetangProgress] = useState(0);
   const [selectedDate, setSelectedDate] = useState(() => new Date());
   const [showDatePicker, setShowDatePicker] = useState(false);
-  const [showLocationPicker, setShowLocationPicker] = useState(false);
+  const [locatingHeader, setLocatingHeader] = useState(false);
   const [showAdzanSettings, setShowAdzanSettings] = useState(false);
   const [showInstallSheet, setShowInstallSheet] = useState(false);
   const [location, setLocation] = useState<UserLocation>(() => getStoredLocation());
@@ -212,6 +199,7 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
       setPetangProgress(petang);
     };
     sync();
+    void autoDetectGpsIfNeeded();
     window.addEventListener('focus', sync);
     const uLoc = subscribeLocationChange(() => setLocation(getStoredLocation()));
     const uSet = subscribeAdzanSettings(() => setAdzanSettings(getAdzanSettings()));
@@ -404,13 +392,27 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
         <div className="flex items-center">
           <button
             type="button"
-            aria-label={`Lokasi waktu shalat: ${location.name}`}
-            title={`Lokasi: ${location.name}`}
-            onClick={() => setShowLocationPicker(true)}
-            className="rounded-lg px-2 py-1.5 text-[11px] font-semibold text-white/90 active:bg-white/10"
+            disabled={locatingHeader}
+            aria-label={`Lokasi GPS: ${formatCityDisplayName(location)}`}
+            title={`Lokasi GPS: ${formatCityDisplayName(location)} (ketuk untuk segarkan)`}
+            onClick={() => {
+              if (locatingHeader) return;
+              navigator.vibrate?.(8);
+              setLocatingHeader(true);
+              void detectGpsLocation()
+                .then((next) => {
+                  setLocation(next);
+                  showToast('Lokasi GPS Aktif', `Kota terdeteksi: ${formatCityDisplayName(next)}.`, 2000);
+                })
+                .catch(() => {
+                  showToast('Akses GPS Gagal', 'Aktifkan izin lokasi di browser untuk memperbarui kota.', 2400);
+                })
+                .finally(() => setLocatingHeader(false));
+            }}
+            className="rounded-lg px-2 py-1.5 text-[11px] font-semibold text-white/90 active:bg-white/10 disabled:opacity-60"
           >
             <span className="block max-w-[78px] truncate whitespace-nowrap">
-              {formatShortCityName(location)}
+              {locatingHeader ? 'GPS…' : formatShortCityName(location)}
             </span>
           </button>
           <button
@@ -1226,19 +1228,6 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
         />
       )}
 
-      {showLocationPicker && (
-        <LocationPickerSheet
-          current={location}
-          onSelect={(loc) => {
-            saveLocation(loc);
-            setLocation(loc);
-            setShowLocationPicker(false);
-            showToast('Lokasi diperbarui', `Jadwal dzikir disesuaikan ke ${loc.name}.`);
-          }}
-          onClose={() => setShowLocationPicker(false)}
-        />
-      )}
-
       <TrackerFab current="dzikir" />
       <AdzanSettingsSheet open={showAdzanSettings} onClose={() => setShowAdzanSettings(false)} />
       <PWAInstallSheet open={showInstallSheet} onClose={() => setShowInstallSheet(false)} />
@@ -1249,91 +1238,5 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
         onClose={() => setTourOpen(false)}
       />
     </PageShell>
-  );
-}
-
-function LocationPickerSheet({
-  current,
-  onSelect,
-  onClose,
-}: {
-  current: UserLocation;
-  onSelect: (loc: UserLocation) => void;
-  onClose: () => void;
-}) {
-  const sheet = useSheetDrag(true, onClose);
-  const [locating, setLocating] = useState(false);
-
-  const handleGps = async () => {
-    setLocating(true);
-    try {
-      const loc = await detectGpsLocation();
-      onSelect(loc);
-    } catch {
-      showToast('Izin lokasi ditolak / GPS gagal', 'Pilih kota secara manual di bawah ini.');
-    } finally {
-      setLocating(false);
-    }
-  };
-
-  return createPortal(
-    <div className="fixed inset-0 z-50 mx-auto max-w-[430px]" onClick={sheet.close}>
-      <div
-        className={`${sheet.closing ? 'sheet-backdrop-out' : 'sheet-backdrop'} absolute inset-0 bg-black/40`}
-      />
-      <div
-        ref={sheet.panelRef}
-        className={`${sheet.closing ? 'sheet-panel-out' : 'sheet-panel'} absolute inset-x-0 bottom-0 rounded-t-[24px] bg-white p-5 pb-8`}
-        style={{ animationDuration: sheet.closing ? undefined : '420ms' }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="cursor-grab touch-none" {...sheet.dragHandlers}>
-          <div className="mx-auto h-1 w-10 rounded-full bg-gray-300" />
-          <p className="mt-3 text-base font-bold" style={{ color: NAVY }}>
-            Pilih Lokasi Jadwal Shalat
-          </p>
-          <p className="mt-0.5 text-xs text-gray-500">
-            Menentukan jadwal sholat, waktu adzan, dan rentang dzikir pagi–petang.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          disabled={locating}
-          onClick={() => void handleGps()}
-          className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-bold text-white disabled:opacity-60"
-          style={{ backgroundColor: NAVY }}
-        >
-          <i
-            className={locating ? 'ri-loader-4-line animate-spin' : 'ri-crosshair-2-line'}
-            style={{ fontSize: 16 }}
-          />
-          {locating ? 'Mencari koordinat GPS…' : 'Gunakan Lokasi Perangkat (GPS)'}
-        </button>
-
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          {(CITIES.length ? CITIES : INDONESIAN_CITIES).map((c) => {
-            const active = current.name === c.name;
-            return (
-              <button
-                key={c.name}
-                type="button"
-                onClick={() => onSelect({ ...c, source: 'city' })}
-                className="flex items-center justify-between rounded-xl border px-3 py-2.5 text-left text-xs font-semibold"
-                style={
-                  active
-                    ? { borderColor: GOLD, backgroundColor: `${GOLD}18`, color: NAVY }
-                    : { borderColor: '#e5e7eb', color: '#374151' }
-                }
-              >
-                <span>{c.name}</span>
-                {active && <i className="ri-check-line" style={{ color: NAVY, fontSize: 16 }} />}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-    </div>,
-    document.body
   );
 }

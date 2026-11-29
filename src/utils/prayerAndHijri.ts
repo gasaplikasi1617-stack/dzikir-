@@ -223,6 +223,8 @@ const CITY_ABBREVIATIONS: Record<string, string> = {
   'yogyakarta': 'Yogya',
   'di yogyakarta': 'Yogya',
   'daerah istimewa yogyakarta': 'Yogya',
+  'daerah khusus ibukota jakarta': 'Jakarta',
+  'dki jakarta': 'Jakarta',
   'banda aceh': 'B. Aceh',
   'bandar lampung': 'B. Lampung',
   'balikpapan': 'Bpn',
@@ -235,6 +237,21 @@ const CITY_ABBREVIATIONS: Record<string, string> = {
   'tanjung pinang': 'Tj. Pinang',
   'pangkal pinang': 'P. Pinang',
 };
+
+export function formatCityDisplayName(loc: UserLocation): string {
+  let cleaned = (loc.name || '')
+    .replace(/\s*\(GPS\)\s*$/i, '')
+    .replace(/^(Kota|Kabupaten|Kab\.?)\s+/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (/^daerah khusus ibukota jakarta$/i.test(cleaned)) {
+    cleaned = 'Jakarta';
+  }
+  if (!cleaned || /^GPS\s+[-.\d]/i.test(cleaned)) {
+    return findNearestCity(loc.lat, loc.lng).name;
+  }
+  return cleaned;
+}
 
 export function formatShortCityName(loc: UserLocation): string {
   let raw = (loc.name || '').trim();
@@ -265,45 +282,44 @@ export function formatShortCityName(loc: UserLocation): string {
 
 async function resolveGpsPlaceName(lat: number, lng: number): Promise<string> {
   try {
+    const serverRes = await fetch(
+      `/api/reverse-geocode?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`,
+      { signal: AbortSignal.timeout(4000) }
+    );
+    if (serverRes.ok) {
+      const json = (await serverRes.json()) as { name?: string };
+      const cleaned = (json.name ?? '').trim();
+      if (cleaned) return cleaned;
+    }
+  } catch {
+    // fallback to client BigDataCloud/Nominatim
+  }
+
+  try {
     const res = await fetch(
-      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=10&accept-language=id`,
+      `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=id`,
       { signal: AbortSignal.timeout(2500) }
     );
     if (res.ok) {
       const json = (await res.json()) as {
-        address?: {
-          city?: string;
-          town?: string;
-          municipality?: string;
-          county?: string;
-          state_district?: string;
-          suburb?: string;
-          village?: string;
-        };
+        city?: string;
+        locality?: string;
+        principalSubdivision?: string;
       };
-      const addr = json.address;
-      const place =
-        addr?.city ||
-        addr?.town ||
-        addr?.municipality ||
-        addr?.county ||
-        addr?.state_district ||
-        addr?.suburb ||
-        addr?.village;
-      if (place) {
-        return `${place.replace(/^(Kota|Kabupaten)\s+/i, '')} (GPS)`;
-      }
+      const place = (json.city || json.locality || json.principalSubdivision || '')
+        .replace(/^(Kota|Kabupaten|Kab\.?)\s+/i, '')
+        .trim();
+      if (place) return place;
     }
   } catch {
-    // offline or timeout: fallback cleanly
+    // offline or timeout
   }
 
   const nearest = findNearestCity(lat, lng);
-  // ~1.2 degrees (~130km) threshold for showing nearest Indonesian city label
   if (getDistanceSq(lat, lng, nearest.lat, nearest.lng) <= 1.5) {
-    return `${nearest.name} (GPS)`;
+    return nearest.name;
   }
-  return `GPS ${lat.toFixed(2)}, ${lng.toFixed(2)}`;
+  return `${lat.toFixed(2)}, ${lng.toFixed(2)}`;
 }
 
 export async function detectGpsLocation(): Promise<UserLocation> {
@@ -332,6 +348,28 @@ export async function detectGpsLocation(): Promise<UserLocation> {
   };
   saveLocation(loc);
   return loc;
+}
+
+let silentGpsPromise: Promise<UserLocation | null> | null = null;
+
+export async function autoDetectGpsIfNeeded(): Promise<UserLocation | null> {
+  if (typeof navigator === 'undefined' || !navigator.geolocation) return null;
+  const current = getStoredLocation();
+  const isFreshGps =
+    current.source === 'gps' &&
+    typeof current.updatedAt === 'number' &&
+    Date.now() - current.updatedAt < 15 * 60_000 &&
+    !/\(GPS\)/i.test(current.name);
+  if (isFreshGps) return current;
+
+  if (!silentGpsPromise) {
+    silentGpsPromise = detectGpsLocation()
+      .catch(() => null)
+      .finally(() => {
+        silentGpsPromise = null;
+      });
+  }
+  return silentGpsPromise;
 }
 
 function buildCalculationParams(settings: AdzanSettings): CalculationParameters {

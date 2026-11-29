@@ -4,10 +4,10 @@ import { TrackerFab } from '../components/TrackerFab';
 import { GOLD, NAVY } from '../data/dzikirMeta';
 import { showToast } from '../utils/dzikirStorage';
 import {
-  INDONESIAN_CITIES,
+  autoDetectGpsIfNeeded,
   detectGpsLocation,
+  formatCityDisplayName,
   getStoredLocation,
-  saveLocation,
   subscribeLocationChange,
   type UserLocation,
 } from '../utils/prayerAndHijri';
@@ -84,7 +84,6 @@ function hasIosPermissionApi(): boolean {
 export function ArahKiblatPage() {
   const [location, setLocation] = useState<UserLocation>(() => getStoredLocation());
   const [locating, setLocating] = useState(false);
-  const [showCityPicker, setShowCityPicker] = useState(false);
 
   const qiblaBearing = useMemo(
     () => getQiblaBearing(location.lat, location.lng),
@@ -115,6 +114,7 @@ export function ArahKiblatPage() {
   const wasAlignedRef = useRef(false);
 
   useEffect(() => {
+    void autoDetectGpsIfNeeded();
     return subscribeLocationChange(() => setLocation(getStoredLocation()));
   }, []);
 
@@ -220,23 +220,16 @@ export function ArahKiblatPage() {
     try {
       const next = await detectGpsLocation();
       setLocation(next);
-      showToast('Lokasi GPS Diperbarui', `Arah kiblat disesuaikan untuk ${next.name}.`, 2400);
+      showToast('Lokasi GPS Diperbarui', `Arah kiblat disesuaikan untuk ${formatCityDisplayName(next)}.`, 2400);
     } catch {
       showToast(
         'Akses GPS Gagal',
-        'Aktifkan izin lokasi browser atau pilih kota secara manual.',
+        'Aktifkan izin lokasi browser agar arah kiblat menyesuaikan kota Anda.',
         2600
       );
     } finally {
       setLocating(false);
     }
-  };
-
-  const handleSelectCity = (city: UserLocation) => {
-    navigator.vibrate?.(8);
-    saveLocation({ ...city, source: 'city', updatedAt: Date.now() });
-    setShowCityPicker(false);
-    showToast('Lokasi Diperbarui', `Arah kiblat disetel ke ${city.name}.`, 1800);
   };
 
   const delta = normalizeAngleDelta(qiblaBearing, rawHeading);
@@ -307,7 +300,7 @@ export function ArahKiblatPage() {
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
                 <p className="truncate text-sm font-extrabold" style={{ color: NAVY }}>
-                  {location.name}
+                  {formatCityDisplayName(location)}
                 </p>
                 <span
                   className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold"
@@ -317,21 +310,13 @@ export function ArahKiblatPage() {
                       : { backgroundColor: '#EEF3F9', color: NAVY }
                   }
                 >
-                  {location.source === 'gps' ? 'GPS' : 'Manual'}
+                  {location.source === 'gps' ? 'GPS' : 'Default'}
                 </span>
               </div>
               <p className="truncate text-[11px] tabular-nums text-gray-500">
                 {location.lat.toFixed(4)}, {location.lng.toFixed(4)}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setShowCityPicker((v) => !v)}
-              className="shrink-0 rounded-xl border border-gray-200 bg-gray-50 px-2.5 py-2 text-xs font-bold active:scale-95"
-              style={{ color: NAVY }}
-            >
-              Kota
-            </button>
             <button
               type="button"
               disabled={locating}
@@ -346,29 +331,6 @@ export function ArahKiblatPage() {
               <span>{locating ? 'GPS…' : 'GPS'}</span>
             </button>
           </div>
-
-          {showCityPicker && (
-            <div className="mt-3 grid grid-cols-3 gap-1.5 border-t border-gray-100 pt-3">
-              {INDONESIAN_CITIES.map((city) => {
-                const selected = city.name === location.name && location.source !== 'gps';
-                return (
-                  <button
-                    key={city.name}
-                    type="button"
-                    onClick={() => handleSelectCity(city)}
-                    className="truncate rounded-xl px-2 py-2 text-xs font-bold active:scale-95"
-                    style={
-                      selected
-                        ? { backgroundColor: NAVY, color: '#fff' }
-                        : { backgroundColor: '#f3f4f6', color: '#374151' }
-                    }
-                  >
-                    {city.name}
-                  </button>
-                );
-              })}
-            </div>
-          )}
         </div>
 
         {/* Mode Switch + iOS Sensor Permission */}
