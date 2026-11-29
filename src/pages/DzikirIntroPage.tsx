@@ -1,7 +1,6 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { PageShell } from '../components/PageShell';
-import { DZIKIR_PAGI, DZIKIR_PETANG } from '../data/dzikirData';
 import { DZIKIR_BENEFITS, GOLD, NAVY, getAudioUrl } from '../data/dzikirMeta';
 import {
   getAudioState,
@@ -18,6 +17,7 @@ import {
   hasResumedProgress,
   type DzikirKind,
 } from '../utils/dzikirStorage';
+import { getDzikirItems, subscribeDzikirTargets } from '../utils/dzikirTargets';
 import {
   getYouTubeId,
   refreshYouTubeManifest,
@@ -28,11 +28,14 @@ import { DzikirReaderPage } from './DzikirReaderPage';
 const INTRO_AYAH_KEY = '30_17';
 
 export function DzikirIntroPage({ variant }: { variant: DzikirKind }) {
-  const navigate = useNavigate();
   const routeLoc = useLocation();
   const isPagi = variant === 'pagi';
   const title = isPagi ? 'Dzikir Pagi' : 'Dzikir Petang';
-  const items = isPagi ? DZIKIR_PAGI : DZIKIR_PETANG;
+  const [targetVersion, setTargetVersion] = useState(0);
+
+  useEffect(() => subscribeDzikirTargets(() => setTargetVersion((v) => v + 1)), []);
+
+  const items = useMemo(() => getDzikirItems(variant), [variant, targetVersion]);
 
   const autoStart = Boolean((routeLoc.state as { start?: boolean } | null)?.start);
   const [started, setStarted] = useState(autoStart);
@@ -42,23 +45,24 @@ export function DzikirIntroPage({ variant }: { variant: DzikirKind }) {
   }, [variant, autoStart]);
 
   if (started) {
-    return <DzikirReaderPage key={title} title={title} items={items} />;
+    return <DzikirReaderPage key={`${title}-${targetVersion}`} title={title} items={items} />;
   }
 
-  return <DzikirCover variant={variant} onStart={() => setStarted(true)} />;
+  return <DzikirCover variant={variant} items={items} onStart={() => setStarted(true)} />;
 }
 
 function DzikirCover({
   variant,
+  items,
   onStart,
 }: {
   variant: DzikirKind;
+  items: ReturnType<typeof getDzikirItems>;
   onStart: () => void;
 }) {
   const navigate = useNavigate();
   const isPagi = variant === 'pagi';
   const title = isPagi ? 'Dzikir Pagi' : 'Dzikir Petang';
-  const items = isPagi ? DZIKIR_PAGI : DZIKIR_PETANG;
   const resumed = hasResumedProgress(title);
 
   const [, setManifestTick] = useState(0);

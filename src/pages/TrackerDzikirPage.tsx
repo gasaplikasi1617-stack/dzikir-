@@ -25,6 +25,7 @@ import {
   togglePastDateDzikir,
   type DzikirKind,
 } from '../utils/dzikirStorage';
+import { getDzikirItems, subscribeDzikirTargets } from '../utils/dzikirTargets';
 import { fetchCommunityStats, type CommunityStats } from '../utils/misykatApi';
 import {
   INDONESIAN_CITIES,
@@ -214,11 +215,16 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
     window.addEventListener('focus', sync);
     const uLoc = subscribeLocationChange(() => setLocation(getStoredLocation()));
     const uSet = subscribeAdzanSettings(() => setAdzanSettings(getAdzanSettings()));
+    const uTargets = subscribeDzikirTargets(() => {
+      sync();
+      setRefreshTick((t) => t + 1);
+    });
     const clockTimer = window.setInterval(() => setNowTick(new Date()), 1000);
     return () => {
       window.removeEventListener('focus', sync);
       uLoc();
       uSet();
+      uTargets();
       window.clearInterval(clockTimer);
     };
   }, []);
@@ -843,7 +849,7 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
                     : null;
 
                   const circumference = 2 * Math.PI * 38;
-                  const list = card.kind === 'pagi' ? DZIKIR_PAGI : DZIKIR_PETANG;
+                  const list = getDzikirItems(card.kind);
                   const nextIdx =
                     isToday && pct > 0 && !done
                       ? list.findIndex(

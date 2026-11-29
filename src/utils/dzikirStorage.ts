@@ -1,4 +1,4 @@
-import { DZIKIR_PAGI, DZIKIR_PETANG } from '../data/dzikirData';
+import { getDzikirItems } from './dzikirTargets';
 import { getPrayerTimes, getStoredLocation, toDateKey } from './prayerAndHijri';
 
 const DAILY_LOG_KEY = 'dzikir_daily_log';
@@ -162,12 +162,12 @@ export function ensureTodayProgressFresh(): void {
 export function hasResumedProgress(title: 'Dzikir Pagi' | 'Dzikir Petang'): boolean {
   const lastIdx = Number(localStorage.getItem(`${title}_last_index`) ?? 0);
   if (lastIdx > 0) return true;
-  const items = title === 'Dzikir Pagi' ? DZIKIR_PAGI : DZIKIR_PETANG;
+  const items = getDzikirItems(title === 'Dzikir Pagi' ? 'pagi' : 'petang');
   return items.some((_, idx) => Number(localStorage.getItem(`${title}_progress_${idx}`) ?? 0) > 0);
 }
 
 export function getDzikirProgressRatio(title: 'Dzikir Pagi' | 'Dzikir Petang'): number {
-  const items = title === 'Dzikir Pagi' ? DZIKIR_PAGI : DZIKIR_PETANG;
+  const items = getDzikirItems(title === 'Dzikir Pagi' ? 'pagi' : 'petang');
   if (!items.length) return 0;
   const doneCount = items.filter(
     (item, idx) => Number(localStorage.getItem(`${title}_progress_${idx}`) ?? 0) >= item.repeat
@@ -274,7 +274,7 @@ export function markOutsideCompleted(kind: DzikirKind): {
 } {
   ensureTodayProgressFresh();
   const title = kind === 'pagi' ? 'Dzikir Pagi' : 'Dzikir Petang';
-  const items = kind === 'pagi' ? DZIKIR_PAGI : DZIKIR_PETANG;
+  const items = getDzikirItems(kind);
   items.forEach((item, idx) => {
     localStorage.setItem(`${title}_progress_${idx}`, String(item.repeat));
   });

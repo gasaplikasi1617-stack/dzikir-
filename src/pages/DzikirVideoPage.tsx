@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { DZIKIR_PAGI, DZIKIR_PETANG } from '../data/dzikirData';
 import { GOLD, NAVY } from '../data/dzikirMeta';
 import type { DzikirKind } from '../utils/dzikirStorage';
+import { getDzikirItems, subscribeDzikirTargets } from '../utils/dzikirTargets';
 import {
   getYouTubeId,
   refreshYouTubeManifest,
@@ -25,7 +25,9 @@ function getWatchedIds(variant: DzikirKind): string[] {
 export function DzikirVideoPage({ variant }: { variant: DzikirKind }) {
   const navigate = useNavigate();
   const title = variant === 'pagi' ? 'Dzikir Pagi' : 'Dzikir Petang';
-  const items = variant === 'pagi' ? DZIKIR_PAGI : DZIKIR_PETANG;
+  const [targetVersion, setTargetVersion] = useState(0);
+  useEffect(() => subscribeDzikirTargets(() => setTargetVersion((v) => v + 1)), []);
+  const items = useMemo(() => getDzikirItems(variant), [variant, targetVersion]);
 
   const [, setManifestTick] = useState(0);
   useEffect(() => {

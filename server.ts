@@ -128,7 +128,14 @@ async function startServer() {
     }
   });
 
-  // Keyless nearby mosque search powered by OpenStreetMap (Photon)
+  // Provide Maps API key from server environment when available
+  app.get('/api/maps-config', (_req, res) => {
+    const apiKey =
+      process.env.VITE_GOOGLE_MAPS_API_KEY || process.env.GOOGLE_MAPS_API_KEY || '';
+    res.json({ apiKey });
+  });
+
+  // Keyless nearby mosque search fallback powered by OpenStreetMap (Photon)
   app.get('/api/nearby-mosques', async (req, res) => {
     const lat = Number(req.query.lat);
     const lng = Number(req.query.lng);

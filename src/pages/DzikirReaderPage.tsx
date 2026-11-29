@@ -479,7 +479,12 @@ export function DzikirReaderPage({
 
   // Bulk +10 & undo chip
   const hasBulkOption = currentItem.repeat >= 33;
-  const segmentStep = currentItem.repeat <= 12 ? 1 : 10;
+  const segmentStep =
+    currentItem.repeat <= 12
+      ? 1
+      : currentItem.repeat <= 120
+        ? 10
+        : Math.ceil(currentItem.repeat / 12);
   const ringMaskId = `dz-ring-${useId().replace(/:/g, '')}`;
 
   const [bulkUndo, setBulkUndo] = useState<{
