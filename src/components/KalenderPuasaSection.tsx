@@ -19,6 +19,8 @@ import {
   type FastingFilter,
 } from '../utils/sunnahFasting';
 
+const SUNDAY_RED = '#FF1E1E';
+
 const FULL_DATE_FMT = new Intl.DateTimeFormat('id-ID', {
   weekday: 'long',
   day: 'numeric',
@@ -413,7 +415,9 @@ export function KalenderPuasaSection({
             <span
               key={d}
               className="pb-1 text-center text-[11px] font-extrabold"
-              style={{ color: idx === 0 || idx === 3 ? '#0284C7' : '#6b7280' }}
+              style={{
+                color: idx === 6 ? SUNDAY_RED : idx === 0 || idx === 3 ? '#0284C7' : '#6b7280',
+              }}
             >
               {d}
             </span>
@@ -436,8 +440,9 @@ export function KalenderPuasaSection({
             const hasSeninKamis = visibleItems.some((i) => i.category === 'senin_kamis');
 
             // Determine bold, unmistakable solid background color
+            const isSunday = c.date.getDay() === 0;
             let cellBg = c.future ? '#F8FAFC' : '#E5E7EB';
-            let cellTextColor = c.future ? '#4B5563' : '#1F2937';
+            let cellTextColor = isSunday ? SUNDAY_RED : c.future ? '#4B5563' : '#1F2937';
             let secondaryTextColor = '#6B7280';
             let microLabel = '';
             let isSolidColored = false;
@@ -527,7 +532,16 @@ export function KalenderPuasaSection({
                   </span>
                 )}
 
-                <span className="text-[13px] font-black leading-none tabular-nums">{c.day}</span>
+                {isSunday && isSolidColored ? (
+                  <span
+                    className="rounded-md bg-white/95 px-1.5 py-0.5 text-[12px] font-black leading-none tabular-nums shadow-2xs"
+                    style={{ color: SUNDAY_RED }}
+                  >
+                    {c.day}
+                  </span>
+                ) : (
+                  <span className="text-[13px] font-black leading-none tabular-nums">{c.day}</span>
+                )}
 
                 <span
                   className="text-[9px] font-bold leading-none tabular-nums"
@@ -616,7 +630,10 @@ export function KalenderPuasaSection({
 
           <div className="mt-3 flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <p className="text-sm font-extrabold" style={{ color: NAVY }}>
+              <p
+                className="text-sm font-extrabold"
+                style={{ color: selectedDate.getDay() === 0 ? SUNDAY_RED : NAVY }}
+              >
                 {FULL_DATE_FMT.format(selectedDate)}
               </p>
               {!isSelectedFuture && (

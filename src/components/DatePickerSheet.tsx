@@ -82,8 +82,12 @@ export function DatePickerSheet({
         </div>
 
         <div className="mt-1 grid grid-cols-7 text-center">
-          {['SEN', 'SEL', 'RAB', 'KAM', 'JUM', 'SAB', 'AHA'].map((d) => (
-            <span key={d} className="text-xs font-semibold text-gray-800">
+          {['SEN', 'SEL', 'RAB', 'KAM', 'JUM', 'SAB', 'AHA'].map((d, idx) => (
+            <span
+              key={d}
+              className="text-xs font-bold"
+              style={{ color: idx === 6 ? '#FF1E1E' : '#1f2937' }}
+            >
               {d}
             </span>
           ))}
@@ -97,6 +101,7 @@ export function DatePickerSheet({
             }
             const cellDate = new Date(viewMonth.getFullYear(), viewMonth.getMonth(), dayNum);
             const cellKey = toDateKey(cellDate);
+            const isSunday = cellDate.getDay() === 0;
             const isSelected = cellKey === toDateKey(picked);
             const isToday = cellKey === todayKey;
             const disabled = mode === 'future' ? cellKey < todayKey : cellKey > todayKey;
@@ -117,7 +122,17 @@ export function DatePickerSheet({
                         ? 'rgba(30,58,95,0.2)'
                         : '#f3f4f6',
                   border: `1px solid ${isSelected ? NAVY : '#d1d5db'}`,
-                  color: disabled ? '#9ca3af' : isSelected ? '#fff' : isToday ? NAVY : '#1f2937',
+                  color: disabled
+                    ? isSunday
+                      ? '#FCA5A5'
+                      : '#9ca3af'
+                    : isSelected
+                      ? '#fff'
+                      : isSunday
+                        ? '#FF1E1E'
+                        : isToday
+                          ? NAVY
+                          : '#1f2937',
                 }}
               >
                 {dayNum}

@@ -1170,7 +1170,10 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
                           <i className="ri-check-line" style={{ fontSize: 13, color: NAVY }} />
                         )}
                       </span>
-                      <span className="mt-0.5 text-[9px] font-semibold text-gray-400">
+                      <span
+                        className="mt-0.5 text-[9px] font-bold"
+                        style={{ color: date.getDay() === 0 ? '#FF1E1E' : '#9ca3af' }}
+                      >
                         {DAY_NAMES[date.getDay()]}
                       </span>
                     </div>
@@ -1228,28 +1231,39 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
                 </div>
 
                 <div className="mt-4 flex">
-                  {streakStats.days.map(({ date, state }) => (
-                    <div key={date.toISOString()} className="flex flex-1 flex-col items-center">
-                      <span className="text-[10px] font-semibold text-gray-500">
-                        {DAY_NAMES[date.getDay()]}
-                      </span>
-                      <span
-                        className="mt-1 flex h-8 w-[calc(100%-6px)] items-center justify-center rounded-md"
-                        style={{
-                          backgroundColor:
-                            state === 'full' ? NAVY : state === 'half' ? GOLD : '#e5e7eb',
-                        }}
-                      >
-                        {state === 'full' && (
-                          <i className="ri-check-double-line text-white" style={{ fontSize: 14 }} />
-                        )}
-                        {state === 'half' && (
-                          <i className="ri-check-line" style={{ fontSize: 14, color: NAVY }} />
-                        )}
-                      </span>
-                      <span className="mt-0.5 text-[9px] text-gray-400">{date.getDate()}</span>
-                    </div>
-                  ))}
+                  {streakStats.days.map(({ date, state }) => {
+                    const isSunday = date.getDay() === 0;
+                    return (
+                      <div key={date.toISOString()} className="flex flex-1 flex-col items-center">
+                        <span
+                          className="text-[10px] font-bold"
+                          style={{ color: isSunday ? '#FF1E1E' : '#6b7280' }}
+                        >
+                          {DAY_NAMES[date.getDay()]}
+                        </span>
+                        <span
+                          className="mt-1 flex h-8 w-[calc(100%-6px)] items-center justify-center rounded-md"
+                          style={{
+                            backgroundColor:
+                              state === 'full' ? NAVY : state === 'half' ? GOLD : '#e5e7eb',
+                          }}
+                        >
+                          {state === 'full' && (
+                            <i className="ri-check-double-line text-white" style={{ fontSize: 14 }} />
+                          )}
+                          {state === 'half' && (
+                            <i className="ri-check-line" style={{ fontSize: 14, color: NAVY }} />
+                          )}
+                        </span>
+                        <span
+                          className="mt-0.5 text-[9px] font-bold"
+                          style={{ color: isSunday ? '#FF1E1E' : '#9ca3af' }}
+                        >
+                          {date.getDate()}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
 
                 <div className="mt-3 flex items-center justify-center gap-3 text-[10px] text-gray-500">
