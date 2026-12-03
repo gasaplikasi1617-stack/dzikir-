@@ -29,6 +29,16 @@ interface OwnerAuthContextValue {
 
 const OwnerAuthContext = createContext<OwnerAuthContextValue | null>(null);
 
+async function parseJsonSafe<T>(res: Response): Promise<T | null> {
+  try {
+    const txt = await res.text();
+    if (!txt) return null;
+    return JSON.parse(txt) as T;
+  } catch {
+    return null;
+  }
+}
+
 export function OwnerAuthProvider({ children }: { children: ReactNode }) {
   // Session token is intentionally held in JS memory only (never localStorage/sessionStorage)
   const [token, setToken] = useState<string | null>(null);
@@ -45,12 +55,12 @@ export function OwnerAuthProvider({ children }: { children: ReactNode }) {
       const res = await fetch('/api/owner-analytics?action=status', {
         cache: 'no-store',
       });
-      if (!res.ok) throw new Error('status failed');
-      const data = (await res.json()) as {
+      const data = await parseJsonSafe<{
         configured?: boolean;
         usingEnvPasscode?: boolean;
         storageMode?: StorageMode;
-      };
+      }>(res);
+      if (!res.ok || !data) throw new Error(`HTTP ${res.status}`);
       setConfigured(Boolean(data.configured));
       setUsingEnvPasscode(Boolean(data.usingEnvPasscode));
       if (data.storageMode) setStorageMode(data.storageMode);
@@ -89,15 +99,17 @@ export function OwnerAuthProvider({ children }: { children: ReactNode }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ password }),
       });
-      const data = (await res.json()) as {
+      const data = await parseJsonSafe<{
         token?: string;
         expiresAt?: number;
         excludeOwnerVisits?: boolean;
         storageMode?: StorageMode;
         error?: string;
-      };
-      if (!res.ok || !data.token) {
-        setAuthError(data.error || 'Gagal menyimpan password Owner.');
+      }>(res);
+      if (!res.ok || !data?.token) {
+        setAuthError(
+          data?.error || `Server merespons status ${res.status}. Gagal menyimpan password Owner.`
+        );
         await refreshStatus();
         return false;
       }
@@ -111,7 +123,7 @@ export function OwnerAuthProvider({ children }: { children: ReactNode }) {
       }
       return true;
     } catch {
-      setAuthError('Tidak dapat terhubung ke server.');
+      setAuthError('Tidak dapat terhubung ke endpoint /api/owner-analytics. Periksa koneksi Anda.');
       return false;
     } finally {
       setAuthLoading(false);
@@ -127,16 +139,16 @@ export function OwnerAuthProvider({ children }: { children: ReactNode }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ password }),
       });
-      const data = (await res.json()) as {
+      const data = await parseJsonSafe<{
         token?: string;
         expiresAt?: number;
         excludeOwnerVisits?: boolean;
         usingEnvPasscode?: boolean;
         storageMode?: StorageMode;
         error?: string;
-      };
-      if (!res.ok || !data.token) {
-        setAuthError(data.error || 'Password Owner salah.');
+      }>(res);
+      if (!res.ok || !data?.token) {
+        setAuthError(data?.error || `Password salah atau server error (HTTP ${res.status}).`);
         return false;
       }
       setToken(data.token);
@@ -173,13 +185,13 @@ export function OwnerAuthProvider({ children }: { children: ReactNode }) {
         },
         body: JSON.stringify({ currentPassword, newPassword }),
       });
-      const data = (await res.json()) as {
+      const data = await parseJsonSafe<{
         token?: string;
         expiresAt?: number;
         error?: string;
-      };
-      if (!res.ok || !data.token) {
-        setAuthError(data.error || 'Gagal mengganti password.');
+      }>(res);
+      if (!res.ok || !data?.token) {
+        setAuthError(data?.error || `Gagal mengganti password (HTTP ${res.status}).`);
         return false;
       }
       setToken(data.token);
