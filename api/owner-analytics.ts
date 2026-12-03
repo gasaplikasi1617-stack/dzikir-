@@ -37,6 +37,7 @@ export interface StoredVisitEvent {
   city: string;
   isNewVisitor: boolean;
   createdAtMs: number;
+  durationSec?: number;
 }
 
 interface StoredOwnerAuth {
@@ -98,6 +99,18 @@ function createEmptyStore(): AnalyticsStoreData {
 }
 
 let memoryStore: AnalyticsStoreData | null = null;
+const visitDurationOverlay = new Map<string, number>();
+
+function rememberVisitDuration(visitId: string, durationSec: number): void {
+  const prev = visitDurationOverlay.get(visitId) ?? 0;
+  if (durationSec > prev) {
+    visitDurationOverlay.set(visitId, durationSec);
+  }
+  if (visitDurationOverlay.size > 4000) {
+    const oldestKey = visitDurationOverlay.keys().next().value;
+    if (oldestKey) visitDurationOverlay.delete(oldestKey);
+  }
+}
 
 function isVercelRuntime(): boolean {
   return Boolean(
@@ -185,7 +198,13 @@ function getLocalStorePath(): string {
 
 async function callGasWebApp(
   cfg: GasConfig,
-  op: 'readConfig' | 'readDashboard' | 'writeConfig' | 'recordHit' | 'purgeVisits',
+  op:
+    | 'readConfig'
+    | 'readDashboard'
+    | 'writeConfig'
+    | 'recordHit'
+    | 'updateDuration'
+    | 'purgeVisits',
   payload: Record<string, unknown> = {}
 ): Promise<GasResponsePayload> {
   const bodyObj: Record<string, unknown> = { op, ...payload };
@@ -264,6 +283,11 @@ function mapGasStore(payload: GasResponsePayload): AnalyticsStoreData {
       isNewVisitor: Boolean(r.isNewVisitor),
       createdAtMs:
         typeof r.createdAtMs === 'number' ? r.createdAtMs : Number(r.createdAtMs || Date.now()),
+      durationSec: Math.max(
+        0,
+        Math.round(Number(r.durationSec ?? 0)) || 0,
+        visitDurationOverlay.get(r.id) ?? 0
+      ),
     });
   }
 
@@ -645,7 +669,7 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
       return;
     }
 
-    const includeEventsOnRead = action === 'dashboard' || !gasCfg;
+    const includeEventsOnRead = action === 'dashboard' || (!gasCfg && action !== 'duration');
 
     let store: AnalyticsStoreData;
     try {
@@ -661,7 +685,7 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
         });
         return;
       }
-      if (gasCfg && method === 'POST' && action === 'hit') {
+      if (gasCfg && method === 'POST' && (action === 'hit' || action === 'duration')) {
         res.status(202).json({ ok: false, skipped: true });
         return;
       }
@@ -678,6 +702,7 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
         res.status(400).json({ ok: false, error: 'Payload kunjungan tidak valid.' });
         return;
       }
+      ev.durationSec = 0;
       if (gasCfg) {
         try {
           await callGasWebApp(gasCfg, 'recordHit', { event: ev });
@@ -693,6 +718,57 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
         };
         await writeStore(nextStore);
       }
+      res.status(200).json({ ok: true, id: ev.id });
+      return;
+    }
+
+    // 1b. Public silent visitor duration update (write-only, never increments totalHits)
+    if (method === 'POST' && action === 'duration') {
+      const body = await readBodyObject(req);
+      const visitId = typeof body.visitId === 'string' ? body.visitId.trim() : '';
+      const sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : '';
+      const rawDur = Number(body.durationSec);
+      const durationSec = Number.isFinite(rawDur) ? Math.round(rawDur) : -1;
+
+      if (
+        !/^[a-zA-Z0-9_-]{8,64}$/.test(visitId) ||
+        !/^[a-zA-Z0-9_-]{8,64}$/.test(sessionId) ||
+        durationSec < 1 ||
+        durationSec > 86400
+      ) {
+        res.status(400).json({ ok: false, error: 'Payload durasi tidak valid.' });
+        return;
+      }
+
+      rememberVisitDuration(visitId, durationSec);
+
+      if (gasCfg) {
+        try {
+          await callGasWebApp(gasCfg, 'updateDuration', {
+            visitId,
+            sessionId,
+            durationSec,
+          });
+        } catch {
+          // Keep warm memory overlay even if Apps Script hasn't added updateDuration yet
+        }
+      } else {
+        let changed = false;
+        const nextEvents = store.events.map((ev) => {
+          if (ev.id === visitId) {
+            const cur = ev.durationSec ?? 0;
+            if (durationSec > cur) {
+              changed = true;
+              return { ...ev, durationSec };
+            }
+          }
+          return ev;
+        });
+        if (changed) {
+          await writeStore({ ...store, events: nextEvents });
+        }
+      }
+
       res.status(200).json({ ok: true });
       return;
     }

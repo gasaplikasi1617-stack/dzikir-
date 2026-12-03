@@ -180,6 +180,105 @@ function shouldDeduplicateHit(path: string): boolean {
   }
 }
 
+interface ActiveVisitTimer {
+  visitId: string;
+  sessionId: string;
+  path: string;
+  activeMs: number;
+  visibleSinceMs: number;
+  lastSentSec: number;
+}
+
+let activeVisit: ActiveVisitTimer | null = null;
+
+function computeActiveSeconds(visit: ActiveVisitTimer): number {
+  const now = Date.now();
+  const running =
+    visit.visibleSinceMs > 0 ? Math.max(0, now - visit.visibleSinceMs) : 0;
+  return Math.min(86400, Math.round((visit.activeMs + running) / 1000));
+}
+
+function sendDurationPayload(visitId: string, sessionId: string, durationSec: number): void {
+  const url = '/api/owner-analytics?action=duration';
+  const body = JSON.stringify({ visitId, sessionId, durationSec });
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+      const blob = new Blob([body], { type: 'application/json' });
+      if (navigator.sendBeacon(url, blob)) {
+        return;
+      }
+    }
+  } catch {
+    // Fallback to fetch below
+  }
+  try {
+    void fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+      keepalive: true,
+    });
+  } catch {
+    // Silent telemetry
+  }
+}
+
+function flushActiveVisitDuration(minDeltaSec = 1): void {
+  if (!activeVisit) return;
+  const sec = computeActiveSeconds(activeVisit);
+  if (sec < 1 || sec - activeVisit.lastSentSec < minDeltaSec) return;
+  activeVisit.lastSentSec = sec;
+  sendDurationPayload(activeVisit.visitId, activeVisit.sessionId, sec);
+}
+
+export function setupVisitDurationListeners(): () => void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return () => {};
+  }
+
+  const onVisibilityChange = () => {
+    if (!activeVisit) return;
+    const now = Date.now();
+    if (document.visibilityState === 'hidden') {
+      if (activeVisit.visibleSinceMs > 0) {
+        activeVisit.activeMs += Math.max(0, now - activeVisit.visibleSinceMs);
+        activeVisit.visibleSinceMs = 0;
+      }
+      flushActiveVisitDuration(1);
+    } else if (document.visibilityState === 'visible') {
+      if (activeVisit.visibleSinceMs === 0) {
+        activeVisit.visibleSinceMs = now;
+      }
+    }
+  };
+
+  const onPageHide = () => {
+    if (!activeVisit) return;
+    const now = Date.now();
+    if (activeVisit.visibleSinceMs > 0) {
+      activeVisit.activeMs += Math.max(0, now - activeVisit.visibleSinceMs);
+      activeVisit.visibleSinceMs = 0;
+    }
+    flushActiveVisitDuration(1);
+  };
+
+  const heartbeatTimer = window.setInterval(() => {
+    if (document.visibilityState === 'visible') {
+      flushActiveVisitDuration(5);
+    }
+  }, 15_000);
+
+  document.addEventListener('visibilitychange', onVisibilityChange);
+  window.addEventListener('pagehide', onPageHide);
+
+  return () => {
+    window.clearInterval(heartbeatTimer);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    window.removeEventListener('pagehide', onPageHide);
+    flushActiveVisitDuration(1);
+  };
+}
+
 /**
  * Records a silent background page visit to /api/owner-analytics?action=hit (write-only).
  * Never displays any public counter UI and skips owner routes / excluded owner sessions.
@@ -188,12 +287,17 @@ export async function trackPageVisit(rawPathname: string, isOwnerSignedIn = fals
   if (typeof window === 'undefined') return;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
 
+  // Flush duration of the previous page before starting the next page
+  flushActiveVisitDuration(1);
+
   const cleanPath = sanitizePath(rawPathname);
   if (cleanPath.startsWith('/owner') || cleanPath.startsWith('/analisa-pengunjung')) {
+    activeVisit = null;
     return;
   }
 
   if (isOwnerSignedIn && getCachedExcludeOwnerVisits()) {
+    activeVisit = null;
     return;
   }
 
@@ -221,12 +325,24 @@ export async function trackPageVisit(rawPathname: string, isOwnerSignedIn = fals
   };
 
   try {
-    await fetch('/api/owner-analytics?action=hit', {
+    const res = await fetch('/api/owner-analytics?action=hit', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
       keepalive: true,
     });
+    const json = (await res.json().catch(() => null)) as { ok?: boolean; id?: string } | null;
+    if (res.ok && json?.ok && typeof json.id === 'string') {
+      const visible = typeof document === 'undefined' || document.visibilityState === 'visible';
+      activeVisit = {
+        visitId: json.id,
+        sessionId,
+        path: cleanPath,
+        activeMs: 0,
+        visibleSinceMs: visible ? Date.now() : 0,
+        lastSentSec: 0,
+      };
+    }
   } catch {
     // Silent background telemetry must never disrupt the user
   }

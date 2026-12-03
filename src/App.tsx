@@ -17,11 +17,15 @@ import { TasbihPage } from './pages/TasbihPage';
 import { TrackerDzikirPage } from './pages/TrackerDzikirPage';
 import { startAdzanMonitor } from './utils/adzanNotifier';
 import { startTilawahReminderMonitor } from './utils/quranStorage';
-import { trackPageVisit } from './utils/visitorAnalytics';
+import { setupVisitDurationListeners, trackPageVisit } from './utils/visitorAnalytics';
 
 function SilentVisitTracker() {
   const { pathname } = useLocation();
   const { isOwner } = useOwnerAuth();
+
+  useEffect(() => {
+    return setupVisitDurationListeners();
+  }, []);
 
   useEffect(() => {
     void trackPageVisit(pathname, isOwner);

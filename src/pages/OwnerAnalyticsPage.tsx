@@ -26,6 +26,7 @@ interface VisitEventRow {
   city: string;
   isNewVisitor: boolean;
   createdAtMs: number;
+  durationSec?: number;
 }
 
 type RangeFilter = 'today' | '7d' | '30d' | 'all';
@@ -78,6 +79,19 @@ function formatDateTimeFull(ms: number): string {
     hour: '2-digit',
     minute: '2-digit',
   });
+}
+
+function formatDuration(totalSeconds: number): string {
+  const sec = Math.max(0, Math.round(totalSeconds));
+  if (sec < 60) return `${sec} dtk`;
+  const mins = Math.floor(sec / 60);
+  const remSec = sec % 60;
+  if (mins < 60) {
+    return remSec > 0 ? `${mins}m ${remSec}d` : `${mins} mnt`;
+  }
+  const hrs = Math.floor(mins / 60);
+  const remMin = mins % 60;
+  return remMin > 0 ? `${hrs}j ${remMin}m` : `${hrs} jam`;
 }
 
 function OwnerAnalyticsInner() {
@@ -299,16 +313,59 @@ function OwnerAnalyticsInner() {
       hourBuckets[0]
     );
 
-    const pageMap = new Map<string, { label: string; path: string; hits: number }>();
+    const pageMap = new Map<
+      string,
+      { label: string; path: string; hits: number; totalSec: number }
+    >();
     for (const ev of filteredEvents) {
       const key = ev.pageLabel || ev.path;
+      const dur = Math.max(0, Math.round(Number(ev.durationSec ?? 0)) || 0);
       const cur = pageMap.get(key);
-      if (cur) cur.hits += 1;
-      else pageMap.set(key, { label: key, path: ev.path, hits: 1 });
+      if (cur) {
+        cur.hits += 1;
+        cur.totalSec += dur;
+      } else {
+        pageMap.set(key, { label: key, path: ev.path, hits: 1, totalSec: dur });
+      }
     }
     const topPages = Array.from(pageMap.values())
       .sort((a, b) => b.hits - a.hits)
       .slice(0, 8);
+
+    // Per-session duration: combine active visible tracking (durationSec) with multi-hit timestamp span
+    const sessionAgg = new Map<
+      string,
+      { sumDurSec: number; minTs: number; maxTs: number }
+    >();
+    for (const ev of filteredEvents) {
+      const dur = Math.max(0, Math.round(Number(ev.durationSec ?? 0)) || 0);
+      const ts = Number(ev.createdAtMs || 0);
+      const cur = sessionAgg.get(ev.sessionId);
+      if (cur) {
+        cur.sumDurSec += dur;
+        if (ts > 0) {
+          cur.minTs = cur.minTs > 0 ? Math.min(cur.minTs, ts) : ts;
+          cur.maxTs = Math.max(cur.maxTs, ts);
+        }
+      } else {
+        sessionAgg.set(ev.sessionId, { sumDurSec: dur, minTs: ts, maxTs: ts });
+      }
+    }
+    let totalDurationSec = 0;
+    let maxDurationSec = 0;
+    let quickSessions = 0;
+    let mediumSessions = 0;
+    let deepSessions = 0;
+    for (const s of sessionAgg.values()) {
+      const spanSec = s.minTs > 0 && s.maxTs > s.minTs ? Math.round((s.maxTs - s.minTs) / 1000) : 0;
+      const dur = Math.max(s.sumDurSec, spanSec);
+      totalDurationSec += dur;
+      if (dur > maxDurationSec) maxDurationSec = dur;
+      if (dur < 30) quickSessions += 1;
+      else if (dur <= 120) mediumSessions += 1;
+      else deepSessions += 1;
+    }
+    const avgDurationSec = uniqueSessions > 0 ? Math.round(totalDurationSec / uniqueSessions) : 0;
 
     const osMap = new Map<string, number>();
     for (const ev of filteredEvents) {
@@ -350,6 +407,12 @@ function OwnerAnalyticsInner() {
       newVisitors,
       pwaHits,
       pwaPct,
+      totalDurationSec,
+      avgDurationSec,
+      maxDurationSec,
+      quickSessions,
+      mediumSessions,
+      deepSessions,
       dailySeries,
       maxDailyHits,
       hourBuckets,
@@ -404,6 +467,7 @@ function OwnerAnalyticsInner() {
       'Perangkat',
       'Kota',
       'Sumber',
+      'Durasi (detik)',
       'Pengunjung Baru',
       'ID Pengunjung',
     ];
@@ -412,7 +476,7 @@ function OwnerAnalyticsInner() {
     const rows = filteredEvents.map((e) =>
       [
         formatDateTimeFull(e.createdAtMs),
-        e.dateKey,
+        getEventDateKey(e),
         e.pageLabel,
         e.path,
         e.appMode === 'pwa' ? 'PWA Android/App' : 'Browser',
@@ -420,6 +484,7 @@ function OwnerAnalyticsInner() {
         e.deviceType,
         e.city || '-',
         e.referrerHost,
+        Math.max(0, Math.round(Number(e.durationSec ?? 0)) || 0),
         e.isNewVisitor ? 'Ya' : 'Tidak',
         e.visitorId,
       ]
@@ -748,6 +813,62 @@ function OwnerAnalyticsInner() {
         </div>
       </div>
 
+      {/* 3b. Durasi Pengunjung */}
+      <div className="rounded-2xl bg-white p-4 shadow-sm">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-sm font-extrabold" style={{ color: NAVY }}>
+            Durasi Pengunjung
+          </p>
+          <span className="text-[11px] font-semibold text-gray-500">
+            Waktu baca aktif
+          </span>
+        </div>
+
+        <div className="mt-3 grid grid-cols-3 gap-2">
+          <div className="rounded-xl bg-gray-50 p-2.5 text-center">
+            <p className="text-[10px] font-semibold text-gray-500">Rata-rata / Sesi</p>
+            <p className="mt-0.5 text-base font-black tabular-nums" style={{ color: NAVY }}>
+              {formatDuration(analytics.avgDurationSec)}
+            </p>
+          </div>
+          <div className="rounded-xl bg-gray-50 p-2.5 text-center">
+            <p className="text-[10px] font-semibold text-gray-500">Total Durasi</p>
+            <p className="mt-0.5 text-base font-black tabular-nums" style={{ color: '#059669' }}>
+              {formatDuration(analytics.totalDurationSec)}
+            </p>
+          </div>
+          <div className="rounded-xl bg-gray-50 p-2.5 text-center">
+            <p className="text-[10px] font-semibold text-gray-500">Terlama</p>
+            <p className="mt-0.5 text-base font-black tabular-nums" style={{ color: '#D97706' }}>
+              {formatDuration(analytics.maxDurationSec)}
+            </p>
+          </div>
+        </div>
+
+        {analytics.uniqueSessions > 0 && (
+          <div className="mt-3 grid grid-cols-3 gap-2 border-t border-gray-100 pt-2.5 text-[11px]">
+            <div className="flex items-center justify-between rounded-lg bg-gray-50 px-2 py-1">
+              <span className="text-gray-500">&lt; 30 dtk</span>
+              <span className="font-bold tabular-nums text-gray-800">
+                {analytics.quickSessions}
+              </span>
+            </div>
+            <div className="flex items-center justify-between rounded-lg bg-gray-50 px-2 py-1">
+              <span className="text-gray-500">30d–2m</span>
+              <span className="font-bold tabular-nums text-gray-800">
+                {analytics.mediumSessions}
+              </span>
+            </div>
+            <div className="flex items-center justify-between rounded-lg bg-gray-50 px-2 py-1">
+              <span className="text-gray-500">&gt; 2 mnt</span>
+              <span className="font-bold tabular-nums text-emerald-700">
+                {analytics.deepSessions}
+              </span>
+            </div>
+          </div>
+        )}
+      </div>
+
       {/* 4. Grafik Tren Kunjungan Harian */}
       <div className="rounded-2xl bg-white p-4 shadow-sm">
         <div className="flex items-center justify-between gap-2">
@@ -838,12 +959,14 @@ function OwnerAnalyticsInner() {
               const share = filteredEvents.length
                 ? Math.round((pg.hits / filteredEvents.length) * 100)
                 : 0;
+              const avgPageSec = pg.hits > 0 ? Math.round(pg.totalSec / pg.hits) : 0;
               return (
                 <div key={pg.label}>
-                  <div className="flex items-center justify-between text-xs">
+                  <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="truncate font-bold text-gray-800">{pg.label}</span>
                     <span className="shrink-0 font-bold tabular-nums text-gray-600">
                       {pg.hits} ({share}%)
+                      {avgPageSec > 0 ? ` · ${formatDuration(avgPageSec)}` : ''}
                     </span>
                   </div>
                   <div className="mt-1 h-2 overflow-hidden rounded-full bg-gray-100">
@@ -946,6 +1069,9 @@ function OwnerAnalyticsInner() {
                   <p className="truncate text-xs font-extrabold text-gray-800">{ev.pageLabel}</p>
                   <p className="truncate text-[11px] text-gray-500">
                     {ev.osFamily} · {ev.appMode === 'pwa' ? 'PWA' : 'Browser'}
+                    {ev.durationSec && ev.durationSec > 0
+                      ? ` · ${formatDuration(ev.durationSec)}`
+                      : ''}
                     {ev.city ? ` · ${ev.city}` : ''}
                     {ev.isNewVisitor ? ' · Pengunjung Baru' : ''}
                   </p>
