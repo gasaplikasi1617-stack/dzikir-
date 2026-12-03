@@ -119,6 +119,28 @@ function isVercelRuntime(): boolean {
   );
 }
 
+function getSupabaseKeyIssue(key: string): string | null {
+  if (key.startsWith('sb_publishable_')) {
+    return 'SUPABASE_SERVICE_ROLE_KEY masih berisi Publishable Key (sb_publishable_...). Ganti dengan Secret Key (sb_secret_...) dari Supabase Settings → API Keys.';
+  }
+  if (key.startsWith('eyJ')) {
+    const parts = key.split('.');
+    if (parts.length === 3 && parts[1]) {
+      try {
+        const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as {
+          role?: string;
+        };
+        if (payload.role === 'anon') {
+          return 'SUPABASE_SERVICE_ROLE_KEY masih berisi kunci anon (publik). Ganti dengan kunci service_role atau Secret Key (sb_secret_...) dari Supabase Settings → API Keys.';
+        }
+      } catch {
+        // ignore non-standard token
+      }
+    }
+  }
+  return null;
+}
+
 function getSupabaseCredentials(): SupabaseCredentials | null {
   const rawUrl = (process.env.SUPABASE_URL || '').trim();
   const key = (
@@ -710,6 +732,27 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
     const action = readParam(req.query?.action).trim().toLowerCase();
     const supabase = getSupabaseCredentials();
     const storageMode = getStorageMode();
+    const supabaseKeyIssue = supabase ? getSupabaseKeyIssue(supabase.key) : null;
+
+    if (supabaseKeyIssue) {
+      const hasEnvPass = getEnvPasscode().length > 0;
+      if (method === 'GET' && action === 'status') {
+        res.status(200).json({
+          configured: hasEnvPass,
+          usingEnvPasscode: hasEnvPass,
+          storageMode,
+          configError: supabaseKeyIssue,
+        });
+        return;
+      }
+      if (method === 'POST' && action === 'hit') {
+        res.status(202).json({ ok: false, skipped: true });
+        return;
+      }
+      res.status(400).json({ error: supabaseKeyIssue });
+      return;
+    }
+
     const includeEventsOnRead = action === 'dashboard' || !supabase;
     const store = await readStore(includeEventsOnRead);
 
@@ -726,7 +769,16 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
         return;
       }
       if (supabase) {
-        await recordSupabaseHit(supabase, ev, store);
+        try {
+          await recordSupabaseHit(supabase, ev, store);
+        } catch (supaErr) {
+          const msg = supaErr instanceof Error ? supaErr.message : '';
+          if (msg.includes('42501') || msg.includes('row-level security') || msg.includes('(401)') || msg.includes('(403)')) {
+            res.status(202).json({ ok: false, skipped: true });
+            return;
+          }
+          throw supaErr;
+        }
       } else {
         const nextStore: AnalyticsStoreData = {
           ...store,
@@ -745,6 +797,7 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
         configured,
         usingEnvPasscode,
         storageMode,
+        configError: null,
       });
       return;
     }
@@ -897,6 +950,14 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
 
     res.status(400).json({ error: 'Aksi tidak dikenali.' });
   } catch (err) {
+    const msg = err instanceof Error ? err.message : '';
+    if (msg.includes('42501') || msg.includes('row-level security')) {
+      res.status(400).json({
+        error:
+          'Akses Supabase ditolak kebijakan RLS (42501). Pastikan SUPABASE_SERVICE_ROLE_KEY diisi Secret Key (sb_secret_...) atau service_role key, bukan kunci anon/publishable.',
+      });
+      return;
+    }
     console.error('Owner analytics error:', err);
     res.status(500).json({
       error:

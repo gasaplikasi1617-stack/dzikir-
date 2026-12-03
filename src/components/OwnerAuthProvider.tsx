@@ -18,6 +18,7 @@ interface OwnerAuthContextValue {
   configured: boolean;
   usingEnvPasscode: boolean;
   storageMode: StorageMode;
+  configError: string | null;
   authLoading: boolean;
   authError: string | null;
   setupOwnerPassword: (password: string) => Promise<boolean>;
@@ -47,6 +48,7 @@ export function OwnerAuthProvider({ children }: { children: ReactNode }) {
   const [configured, setConfigured] = useState(false);
   const [usingEnvPasscode, setUsingEnvPasscode] = useState(false);
   const [storageMode, setStorageMode] = useState<StorageMode>('disk');
+  const [configError, setConfigError] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
@@ -59,11 +61,17 @@ export function OwnerAuthProvider({ children }: { children: ReactNode }) {
         configured?: boolean;
         usingEnvPasscode?: boolean;
         storageMode?: StorageMode;
+        configError?: string | null;
+        error?: string;
       }>(res);
-      if (!res.ok || !data) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok || !data) {
+        if (data?.error) setConfigError(data.error);
+        throw new Error(`HTTP ${res.status}`);
+      }
       setConfigured(Boolean(data.configured));
       setUsingEnvPasscode(Boolean(data.usingEnvPasscode));
       if (data.storageMode) setStorageMode(data.storageMode);
+      setConfigError(data.configError ?? null);
     } catch {
       // Keep defaults if offline
     } finally {
@@ -220,6 +228,7 @@ export function OwnerAuthProvider({ children }: { children: ReactNode }) {
         configured,
         usingEnvPasscode,
         storageMode,
+        configError,
         authLoading,
         authError,
         setupOwnerPassword,

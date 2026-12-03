@@ -74,6 +74,7 @@ function OwnerAnalyticsInner() {
     configured,
     usingEnvPasscode,
     storageMode,
+    configError,
     authLoading,
     authError,
     setupOwnerPassword,
@@ -437,7 +438,7 @@ function OwnerAnalyticsInner() {
 
   // Gate 1: Not logged in (either First-Run Owner Password Setup or Password Login)
   if (!isOwner) {
-    const shownError = localFormError || authError;
+    const shownError = localFormError || authError || configError;
 
     return (
       <div className="flex flex-1 flex-col items-center justify-center p-5">
