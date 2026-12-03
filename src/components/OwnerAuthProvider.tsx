@@ -11,6 +11,12 @@ import { setCachedExcludeOwnerVisits } from '../utils/visitorAnalytics';
 
 export type StorageMode = 'supabase' | 'redis' | 'disk' | 'vercel-tmp';
 
+export interface EnvDiagnostics {
+  hasSupabaseUrl: boolean;
+  hasSupabaseKey: boolean;
+  supabaseUrlValid: boolean;
+}
+
 interface OwnerAuthContextValue {
   token: string | null;
   isAuthReady: boolean;
@@ -19,6 +25,7 @@ interface OwnerAuthContextValue {
   usingEnvPasscode: boolean;
   storageMode: StorageMode;
   configError: string | null;
+  envDiagnostics: EnvDiagnostics | null;
   authLoading: boolean;
   authError: string | null;
   setupOwnerPassword: (password: string) => Promise<boolean>;
@@ -49,6 +56,7 @@ export function OwnerAuthProvider({ children }: { children: ReactNode }) {
   const [usingEnvPasscode, setUsingEnvPasscode] = useState(false);
   const [storageMode, setStorageMode] = useState<StorageMode>('disk');
   const [configError, setConfigError] = useState<string | null>(null);
+  const [envDiagnostics, setEnvDiagnostics] = useState<EnvDiagnostics | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
@@ -62,6 +70,7 @@ export function OwnerAuthProvider({ children }: { children: ReactNode }) {
         usingEnvPasscode?: boolean;
         storageMode?: StorageMode;
         configError?: string | null;
+        envDiagnostics?: EnvDiagnostics | null;
         error?: string;
       }>(res);
       if (!res.ok || !data) {
@@ -72,6 +81,7 @@ export function OwnerAuthProvider({ children }: { children: ReactNode }) {
       setUsingEnvPasscode(Boolean(data.usingEnvPasscode));
       if (data.storageMode) setStorageMode(data.storageMode);
       setConfigError(data.configError ?? null);
+      setEnvDiagnostics(data.envDiagnostics ?? null);
     } catch {
       // Keep defaults if offline
     } finally {
@@ -229,6 +239,7 @@ export function OwnerAuthProvider({ children }: { children: ReactNode }) {
         usingEnvPasscode,
         storageMode,
         configError,
+        envDiagnostics,
         authLoading,
         authError,
         setupOwnerPassword,

@@ -141,27 +141,59 @@ function getSupabaseKeyIssue(key: string): string | null {
   return null;
 }
 
-function getSupabaseCredentials(): SupabaseCredentials | null {
-  const rawUrl = (process.env.SUPABASE_URL || '').trim();
-  const key = (
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.SUPABASE_SECRET_KEY ||
-    ''
-  ).trim();
-  if (!rawUrl || !key) return null;
+function cleanEnvVal(val: string | undefined): string {
+  if (!val) return '';
+  return val.trim().replace(/^["'](.*)["']$/, '$1').trim();
+}
 
+function getRawSupabaseEnv(): { rawUrl: string; rawKey: string } {
+  const rawUrl = cleanEnvVal(
+    process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL
+  );
+  const rawKey = cleanEnvVal(
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      process.env.SUPABASE_SECRET_KEY ||
+      process.env.SUPABASE_SERVICE_KEY
+  );
+  return { rawUrl, rawKey };
+}
+
+function normalizeSupabaseUrl(rawUrl: string): string | null {
+  if (!rawUrl) return null;
+  const normalizedUrl =
+    /^https?:\/\//i.test(rawUrl)
+      ? rawUrl
+      : rawUrl.includes('localhost') || rawUrl.startsWith('127.0.0.1')
+        ? `http://${rawUrl}`
+        : `https://${rawUrl}`;
   try {
-    const parsed = new URL(rawUrl);
+    const parsed = new URL(normalizedUrl);
     const isLocalHttp =
       parsed.protocol === 'http:' &&
       (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1');
     if (parsed.protocol !== 'https:' && !isLocalHttp) {
       return null;
     }
-    return { baseUrl: parsed.origin, key };
+    return parsed.origin;
   } catch {
     return null;
   }
+}
+
+function getSupabaseCredentials(): SupabaseCredentials | null {
+  const { rawUrl, rawKey } = getRawSupabaseEnv();
+  const baseUrl = normalizeSupabaseUrl(rawUrl);
+  if (!baseUrl || !rawKey) return null;
+  return { baseUrl, key: rawKey };
+}
+
+function getEnvDiagnostics() {
+  const { rawUrl, rawKey } = getRawSupabaseEnv();
+  return {
+    hasSupabaseUrl: rawUrl.length > 0,
+    hasSupabaseKey: rawKey.length > 0,
+    supabaseUrlValid: rawUrl.length === 0 ? true : normalizeSupabaseUrl(rawUrl) !== null,
+  };
 }
 
 function getRedisCredentials(): { url: string; token: string } | null {
@@ -734,6 +766,8 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
     const storageMode = getStorageMode();
     const supabaseKeyIssue = supabase ? getSupabaseKeyIssue(supabase.key) : null;
 
+    const envDiagnostics = getEnvDiagnostics();
+
     if (supabaseKeyIssue) {
       const hasEnvPass = getEnvPasscode().length > 0;
       if (method === 'GET' && action === 'status') {
@@ -742,6 +776,7 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
           usingEnvPasscode: hasEnvPass,
           storageMode,
           configError: supabaseKeyIssue,
+          envDiagnostics,
         });
         return;
       }
@@ -798,6 +833,7 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
         usingEnvPasscode,
         storageMode,
         configError: null,
+        envDiagnostics,
       });
       return;
     }

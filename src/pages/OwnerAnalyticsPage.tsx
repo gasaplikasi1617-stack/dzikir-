@@ -75,6 +75,7 @@ function OwnerAnalyticsInner() {
     usingEnvPasscode,
     storageMode,
     configError,
+    envDiagnostics,
     authLoading,
     authError,
     setupOwnerPassword,
@@ -605,10 +606,32 @@ function OwnerAnalyticsInner() {
 
       {storageMode === 'vercel-tmp' && (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-900">
-          <b>Info Penyimpanan Vercel:</b> Tanpa database eksternal, data counter hanya tersimpan
-          sementara selama server aktif. Agar hasil pengunjung permanen dan tidak hilang,
-          hubungkan <b>Supabase</b> (`SUPABASE_URL` &amp; `SUPABASE_SERVICE_ROLE_KEY`) atau{' '}
-          <b>Upstash Redis</b> di Environment Variables Vercel.
+          <b>Info Penyimpanan Vercel:</b>{' '}
+          {envDiagnostics?.hasSupabaseUrl && !envDiagnostics?.hasSupabaseKey ? (
+            <>
+              <code>SUPABASE_URL</code> sudah terbaca, tetapi <code>SUPABASE_SERVICE_ROLE_KEY</code>{' '}
+              belum terbaca di Vercel. Tambahkan di Vercel Environment Variables lalu klik{' '}
+              <b>Redeploy</b>.
+            </>
+          ) : !envDiagnostics?.hasSupabaseUrl && envDiagnostics?.hasSupabaseKey ? (
+            <>
+              <code>SUPABASE_SERVICE_ROLE_KEY</code> sudah terbaca, tetapi <code>SUPABASE_URL</code>{' '}
+              belum terbaca di Vercel. Tambahkan di Vercel Environment Variables lalu klik{' '}
+              <b>Redeploy</b>.
+            </>
+          ) : envDiagnostics?.hasSupabaseUrl && !envDiagnostics?.supabaseUrlValid ? (
+            <>
+              Format <code>SUPABASE_URL</code> di Vercel tidak valid (pastikan diawali{' '}
+              <code>https://</code> dan tanpa tanda kutip), lalu klik <b>Redeploy</b>.
+            </>
+          ) : (
+            <>
+              Vercel belum mendeteksi variabel <code>SUPABASE_URL</code> dan{' '}
+              <code>SUPABASE_SERVICE_ROLE_KEY</code> pada deployment ini. Pastikan keduanya
+              ditambahkan di <b>Vercel → Settings → Environment Variables</b> (centang Production),
+              lalu klik <b>Deployments → Redeploy</b>.
+            </>
+          )}
         </div>
       )}
 
