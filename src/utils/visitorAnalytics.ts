@@ -1,5 +1,3 @@
-import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
-import { auth, db, isOwnerUser } from '../lib/firebase';
 import { formatShortCityName, getStoredLocation } from './prayerAndHijri';
 
 const VISITOR_ID_KEY = 'dz_anon_vid_v1';
@@ -174,7 +172,6 @@ function shouldDeduplicateHit(path: string): boolean {
       return true;
     }
     map[path] = now;
-    // Keep map compact
     const entries = Object.entries(map).filter(([, ts]) => now - ts < 600_000);
     sessionStorage.setItem(LAST_HITS_SESSION_KEY, JSON.stringify(Object.fromEntries(entries)));
     return false;
@@ -184,10 +181,10 @@ function shouldDeduplicateHit(path: string): boolean {
 }
 
 /**
- * Records a silent background page visit to Firestore (write-only for public visitors).
- * Never displays any public counter UI and safely skips owner routes or excluded owner sessions.
+ * Records a silent background page visit to /api/owner-analytics?action=hit (write-only).
+ * Never displays any public counter UI and skips owner routes / excluded owner sessions.
  */
-export async function trackPageVisit(rawPathname: string): Promise<void> {
+export async function trackPageVisit(rawPathname: string, isOwnerSignedIn = false): Promise<void> {
   if (typeof window === 'undefined') return;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
 
@@ -196,7 +193,7 @@ export async function trackPageVisit(rawPathname: string): Promise<void> {
     return;
   }
 
-  if (isOwnerUser(auth.currentUser) && getCachedExcludeOwnerVisits()) {
+  if (isOwnerSignedIn && getCachedExcludeOwnerVisits()) {
     return;
   }
 
@@ -207,9 +204,8 @@ export async function trackPageVisit(rawPathname: string): Promise<void> {
   const now = new Date();
   const { visitorId, isNewVisitor } = getOrCreateVisitorId();
   const sessionId = getOrCreateSessionId();
-  const eventId = randomId('hit');
 
-  const payload: VisitEventInput & { createdAt: ReturnType<typeof serverTimestamp> } = {
+  const payload: VisitEventInput = {
     visitorId,
     sessionId,
     path: cleanPath,
@@ -222,12 +218,16 @@ export async function trackPageVisit(rawPathname: string): Promise<void> {
     referrerHost: detectReferrerHost(),
     city: readSavedCityLabel(),
     isNewVisitor,
-    createdAt: serverTimestamp(),
   };
 
   try {
-    await setDoc(doc(db, 'visit_events', eventId), payload);
+    await fetch('/api/owner-analytics?action=hit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      keepalive: true,
+    });
   } catch {
-    // Silent background telemetry should never interrupt the visitor experience
+    // Silent background telemetry must never disrupt the user
   }
 }

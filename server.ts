@@ -5,6 +5,7 @@ import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
+import { handleOwnerAnalyticsRequest } from './api/_analyticsCore';
 
 // Ensure Node fetch prefers IPv4 in Cloud Run so external OSM/OSRM calls never stall on IPv6
 dns.setDefaultResultOrder('ipv4first');
@@ -727,6 +728,11 @@ async function startServer() {
     }
 
     res.status(502).json({ error: 'Gagal memuat detail surah Al-Qur’an' });
+  });
+
+  // Hidden visitor counter & Owner-only analytics API (shared with Vercel /api/owner-analytics)
+  app.all('/api/owner-analytics', async (req, res) => {
+    await handleOwnerAnalyticsRequest(req, res);
   });
 
   if (process.env.NODE_ENV !== 'production') {

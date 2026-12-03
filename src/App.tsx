@@ -21,12 +21,12 @@ import { trackPageVisit } from './utils/visitorAnalytics';
 
 function SilentVisitTracker() {
   const { pathname } = useLocation();
-  const { isAuthReady } = useOwnerAuth();
+  const { isAuthReady, isOwner } = useOwnerAuth();
 
   useEffect(() => {
     if (!isAuthReady) return;
-    void trackPageVisit(pathname);
-  }, [pathname, isAuthReady]);
+    void trackPageVisit(pathname, isOwner);
+  }, [pathname, isAuthReady, isOwner]);
 
   return null;
 }

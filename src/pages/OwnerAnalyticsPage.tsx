@@ -1,22 +1,7 @@
-import {
-  collection,
-  deleteDoc,
-  doc,
-  getCountFromServer,
-  getDoc,
-  limit,
-  onSnapshot,
-  orderBy,
-  query,
-  serverTimestamp,
-  setDoc,
-  type Timestamp,
-} from 'firebase/firestore';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { AnalyticsErrorBoundary, useOwnerAuth } from '../components/OwnerAuthProvider';
 import { PageShell } from '../components/PageShell';
 import { GOLD, NAVY } from '../data/dzikirMeta';
-import { db, handleFirestoreError, OperationType, OWNER_EMAIL } from '../lib/firebase';
 import { showToast } from '../utils/dzikirStorage';
 import {
   getCachedExcludeOwnerVisits,
@@ -82,12 +67,32 @@ function formatDateTimeFull(ms: number): string {
 }
 
 function OwnerAnalyticsInner() {
-  const { user, isAuthReady, isOwner, signingIn, authError, loginAsOwner, logoutOwner } =
-    useOwnerAuth();
+  const {
+    token,
+    isAuthReady,
+    isOwner,
+    configured,
+    usingEnvPasscode,
+    storageMode,
+    authLoading,
+    authError,
+    setupOwnerPassword,
+    loginWithPassword,
+    changeOwnerPassword,
+    logoutOwner,
+  } = useOwnerAuth();
 
-  const [totalServerHits, setTotalServerHits] = useState<number | null>(null);
+  // First-run setup / Login form state
+  const [passwordInput, setPasswordInput] = useState('');
+  const [confirmPasswordInput, setConfirmPasswordInput] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [localFormError, setLocalFormError] = useState<string | null>(null);
+
+  // Dashboard state
+  const [totalServerHits, setTotalServerHits] = useState<number>(0);
   const [events, setEvents] = useState<VisitEventRow[]>([]);
   const [loadingData, setLoadingData] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
   const [range, setRange] = useState<RangeFilter>('7d');
   const [excludeOwnerVisits, setExcludeOwnerVisits] = useState<boolean>(() =>
     getCachedExcludeOwnerVisits()
@@ -95,115 +100,110 @@ function OwnerAnalyticsInner() {
   const [savingSettings, setSavingSettings] = useState(false);
   const [confirmPurge, setConfirmPurge] = useState(false);
   const [purging, setPurging] = useState(false);
-  const [refreshTick, setRefreshTick] = useState(0);
 
-  // Sync admin registry & owner settings once verified Owner signs in
-  useEffect(() => {
-    if (!isAuthReady || !isOwner || !user) return;
-    let cancelled = false;
+  // Optional Change Password panel
+  const [showChangePw, setShowChangePw] = useState(false);
+  const [curPw, setCurPw] = useState('');
+  const [newPw, setNewPw] = useState('');
+  const [confirmNewPw, setConfirmNewPw] = useState('');
 
-    const ensureOwnerRecords = async () => {
-      try {
-        const adminRef = doc(db, 'admins', user.uid);
-        const adminSnap = await getDoc(adminRef);
-        if (!adminSnap.exists()) {
-          await setDoc(adminRef, {
-            email: user.email || OWNER_EMAIL,
-            role: 'owner',
-            createdAt: serverTimestamp(),
-          });
-        }
-      } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, `admins/${user.uid}`);
+  const loadDashboard = useCallback(async () => {
+    if (!token) return;
+    setLoadingData(true);
+    setFetchError(null);
+    try {
+      const res = await fetch('/api/owner-analytics?action=dashboard', {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+      });
+      if (res.status === 401) {
+        logoutOwner();
+        return;
       }
-
-      try {
-        const cfgRef = doc(db, 'owner_settings', 'main');
-        const cfgSnap = await getDoc(cfgRef);
-        if (cfgSnap.exists()) {
-          const val = cfgSnap.data()?.excludeOwnerVisits;
-          if (!cancelled && typeof val === 'boolean') {
-            setExcludeOwnerVisits(val);
-            setCachedExcludeOwnerVisits(val);
-          }
-        } else {
-          await setDoc(cfgRef, {
-            ownerEmail: user.email || OWNER_EMAIL,
-            excludeOwnerVisits: true,
-            updatedAt: serverTimestamp(),
-          });
-        }
-      } catch (err) {
-        handleFirestoreError(err, OperationType.GET, 'owner_settings/main');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = (await res.json()) as {
+        totalHits?: number;
+        events?: VisitEventRow[];
+        excludeOwnerVisits?: boolean;
+      };
+      setTotalServerHits(typeof data.totalHits === 'number' ? data.totalHits : 0);
+      setEvents(Array.isArray(data.events) ? data.events : []);
+      if (typeof data.excludeOwnerVisits === 'boolean') {
+        setExcludeOwnerVisits(data.excludeOwnerVisits);
+        setCachedExcludeOwnerVisits(data.excludeOwnerVisits);
       }
-    };
+    } catch {
+      setFetchError('Gagal mengambil data analisa dari server.');
+    } finally {
+      setLoadingData(false);
+    }
+  }, [token, logoutOwner]);
 
-    void ensureOwnerRecords();
-    return () => {
-      cancelled = true;
-    };
-  }, [isAuthReady, isOwner, user]);
-
-  // Fetch exact server count + live onSnapshot stream ONLY for verified Owner
   useEffect(() => {
-    if (!isAuthReady || !isOwner) {
+    if (!isAuthReady || !isOwner || !token) {
       setEvents([]);
-      setTotalServerHits(null);
+      setTotalServerHits(0);
       return;
     }
+    void loadDashboard();
+    const interval = window.setInterval(() => {
+      void loadDashboard();
+    }, 15_000);
+    return () => window.clearInterval(interval);
+  }, [isAuthReady, isOwner, token, loadDashboard]);
 
-    setLoadingData(true);
-    let active = true;
+  const handleSetupSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setLocalFormError(null);
+    if (passwordInput.length < 6) {
+      setLocalFormError('Password minimal 6 karakter.');
+      return;
+    }
+    if (passwordInput !== confirmPasswordInput) {
+      setLocalFormError('Konfirmasi password tidak cocok.');
+      return;
+    }
+    const ok = await setupOwnerPassword(passwordInput);
+    if (ok) {
+      setPasswordInput('');
+      setConfirmPasswordInput('');
+      showToast('Password Owner Tersimpan', 'Akses analisa Owner siap digunakan.', 2400);
+    }
+  };
 
-    const loadTotalCount = async () => {
-      try {
-        const snap = await getCountFromServer(collection(db, 'visit_events'));
-        if (active) setTotalServerHits(snap.data().count);
-      } catch (err) {
-        handleFirestoreError(err, OperationType.LIST, 'visit_events');
-      }
-    };
-    void loadTotalCount();
+  const handleLoginSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setLocalFormError(null);
+    if (!passwordInput) {
+      setLocalFormError('Masukkan password Owner.');
+      return;
+    }
+    const ok = await loginWithPassword(passwordInput);
+    if (ok) {
+      setPasswordInput('');
+    }
+  };
 
-    const q = query(collection(db, 'visit_events'), orderBy('createdAt', 'desc'), limit(1000));
-    const unsub = onSnapshot(
-      q,
-      (snapshot) => {
-        const rows: VisitEventRow[] = snapshot.docs.map((d) => {
-          const raw = d.data() as Record<string, unknown>;
-          const ts = raw.createdAt as Timestamp | undefined;
-          return {
-            id: d.id,
-            visitorId: String(raw.visitorId ?? ''),
-            sessionId: String(raw.sessionId ?? ''),
-            path: String(raw.path ?? '/'),
-            pageLabel: String(raw.pageLabel ?? 'Halaman'),
-            dateKey: String(raw.dateKey ?? ''),
-            hour: typeof raw.hour === 'number' ? raw.hour : 0,
-            deviceType: (raw.deviceType as DeviceType) || 'mobile',
-            osFamily: (raw.osFamily as OsFamily) || 'Lainnya',
-            appMode: (raw.appMode as AppMode) || 'browser',
-            referrerHost: String(raw.referrerHost ?? 'direct'),
-            city: String(raw.city ?? ''),
-            isNewVisitor: Boolean(raw.isNewVisitor),
-            createdAtMs: ts && typeof ts.toMillis === 'function' ? ts.toMillis() : Date.now(),
-          };
-        });
-        setEvents(rows);
-        setLoadingData(false);
-        void loadTotalCount();
-      },
-      (err) => {
-        setLoadingData(false);
-        handleFirestoreError(err, OperationType.LIST, 'visit_events');
-      }
-    );
-
-    return () => {
-      active = false;
-      unsub();
-    };
-  }, [isAuthReady, isOwner, refreshTick]);
+  const handleChangePwSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setLocalFormError(null);
+    if (newPw.length < 6) {
+      setLocalFormError('Password baru minimal 6 karakter.');
+      return;
+    }
+    if (newPw !== confirmNewPw) {
+      setLocalFormError('Konfirmasi password baru tidak sama.');
+      return;
+    }
+    const ok = await changeOwnerPassword(curPw, newPw);
+    if (ok) {
+      setCurPw('');
+      setNewPw('');
+      setConfirmNewPw('');
+      setShowChangePw(false);
+      showToast('Password Diperbarui', 'Password Owner berhasil diganti.', 2400);
+    }
+  };
 
   const todayKey = useMemo(() => getLocalDateKey(new Date()), []);
   const yesterdayKey = useMemo(() => getDateKeyOffset(1), []);
@@ -230,7 +230,6 @@ function OwnerAnalyticsInner() {
       ? Math.round((pwaHits / filteredEvents.length) * 100)
       : 0;
 
-    // Daily trend series (7 or 14 days depending on range)
     const spanDays = range === '30d' ? 14 : 7;
     const dailySeries: Array<{ dateKey: string; label: string; hits: number; unique: number }> = [];
     for (let i = spanDays - 1; i >= 0; i--) {
@@ -245,7 +244,6 @@ function OwnerAnalyticsInner() {
     }
     const maxDailyHits = Math.max(1, ...dailySeries.map((d) => d.hits));
 
-    // Peak hours 0..23
     const hourBuckets = Array.from({ length: 24 }, (_, hr) => ({ hour: hr, hits: 0 }));
     for (const ev of filteredEvents) {
       if (ev.hour >= 0 && ev.hour <= 23) hourBuckets[ev.hour].hits += 1;
@@ -256,7 +254,6 @@ function OwnerAnalyticsInner() {
       hourBuckets[0]
     );
 
-    // Top pages
     const pageMap = new Map<string, { label: string; path: string; hits: number }>();
     for (const ev of filteredEvents) {
       const key = ev.pageLabel || ev.path;
@@ -268,7 +265,6 @@ function OwnerAnalyticsInner() {
       .sort((a, b) => b.hits - a.hits)
       .slice(0, 8);
 
-    // OS breakdown
     const osMap = new Map<string, number>();
     for (const ev of filteredEvents) {
       osMap.set(ev.osFamily, (osMap.get(ev.osFamily) ?? 0) + 1);
@@ -277,7 +273,6 @@ function OwnerAnalyticsInner() {
       .map(([name, hits]) => ({ name, hits }))
       .sort((a, b) => b.hits - a.hits);
 
-    // Cities
     const cityMap = new Map<string, number>();
     for (const ev of filteredEvents) {
       const c = ev.city.trim() || 'Tidak diketahui';
@@ -288,7 +283,6 @@ function OwnerAnalyticsInner() {
       .sort((a, b) => b.hits - a.hits)
       .slice(0, 6);
 
-    // Referrers
     const refMap = new Map<string, number>();
     for (const ev of filteredEvents) {
       const r =
@@ -324,19 +318,19 @@ function OwnerAnalyticsInner() {
   }, [events, filteredEvents, range, todayKey, yesterdayKey]);
 
   const toggleExcludeOwner = async () => {
-    if (!user || savingSettings) return;
+    if (!token || savingSettings) return;
     const nextVal = !excludeOwnerVisits;
     setSavingSettings(true);
     try {
-      await setDoc(
-        doc(db, 'owner_settings', 'main'),
-        {
-          ownerEmail: user.email || OWNER_EMAIL,
-          excludeOwnerVisits: nextVal,
-          updatedAt: serverTimestamp(),
+      const res = await fetch('/api/owner-analytics?action=settings', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
         },
-        { merge: true }
-      );
+        body: JSON.stringify({ excludeOwnerVisits: nextVal }),
+      });
+      if (!res.ok) throw new Error('Failed');
       setExcludeOwnerVisits(nextVal);
       setCachedExcludeOwnerVisits(nextVal);
       showToast(
@@ -346,8 +340,8 @@ function OwnerAnalyticsInner() {
           : 'Semua kunjungan Owner ikut dihitung.',
         2200
       );
-    } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, 'owner_settings/main');
+    } catch {
+      showToast('Gagal Menyimpan', 'Periksa koneksi internet Anda.', 2200);
     } finally {
       setSavingSettings(false);
     }
@@ -398,17 +392,28 @@ function OwnerAnalyticsInner() {
     showToast('CSV Diunduh', `${filteredEvents.length} data kunjungan diekspor.`, 2200);
   };
 
-  const handlePurgeAll = async () => {
-    if (!isOwner || purging || events.length === 0) return;
+  const handlePurge = async (resetTotal: boolean) => {
+    if (!token || purging) return;
     setPurging(true);
     try {
-      const targets = events.slice(0, 200);
-      await Promise.all(targets.map((ev) => deleteDoc(doc(db, 'visit_events', ev.id))));
+      const res = await fetch('/api/owner-analytics?action=purge', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ resetTotal }),
+      });
+      if (!res.ok) throw new Error('Failed');
       setConfirmPurge(false);
-      setRefreshTick((t) => t + 1);
-      showToast('Data Dibersihkan', `${targets.length} log kunjungan dihapus.`, 2400);
-    } catch (err) {
-      handleFirestoreError(err, OperationType.DELETE, 'visit_events');
+      await loadDashboard();
+      showToast(
+        'Data Dibersihkan',
+        resetTotal ? 'Log dan total counter direset ke 0.' : 'Riwayat log kunjungan dibersihkan.',
+        2400
+      );
+    } catch {
+      showToast('Gagal Membersihkan', 'Terjadi kendala saat menghapus data.', 2200);
     } finally {
       setPurging(false);
     }
@@ -424,81 +429,116 @@ function OwnerAnalyticsInner() {
           <i className="ri-loader-4-line animate-spin" style={{ fontSize: 28 }} />
         </div>
         <p className="mt-3 text-sm font-extrabold" style={{ color: NAVY }}>
-          Memeriksa Akses Owner...
+          Memeriksa Status Owner...
         </p>
       </div>
     );
   }
 
-  // Gate 1: Not logged in
-  if (!user) {
+  // Gate 1: Not logged in (either First-Run Owner Password Setup or Password Login)
+  if (!isOwner) {
+    const shownError = localFormError || authError;
+
     return (
       <div className="flex flex-1 flex-col items-center justify-center p-5">
-        <div className="w-full rounded-2xl border border-gray-200 bg-white p-6 text-center shadow-sm">
-          <div
-            className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl"
-            style={{ backgroundColor: NAVY, color: GOLD }}
-          >
-            <i className="ri-lock-2-fill" style={{ fontSize: 30 }} />
+        <div className="w-full rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
+          <div className="text-center">
+            <div
+              className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl"
+              style={{ backgroundColor: NAVY, color: GOLD }}
+            >
+              <i
+                className={configured ? 'ri-lock-2-fill' : 'ri-shield-keyhole-fill'}
+                style={{ fontSize: 30 }}
+              />
+            </div>
+            <h2 className="mt-4 text-lg font-black tracking-tight" style={{ color: NAVY }}>
+              {configured ? 'Masuk Khusus Owner' : 'Buat Password Owner'}
+            </h2>
+            <p className="mt-1.5 text-xs leading-relaxed text-gray-600">
+              {configured
+                ? 'Hide counter berjalan tersembunyi di latar belakang. Masukkan password Owner untuk melihat statistik pengunjung.'
+                : 'Belum ada password Owner. Buat password sekali di sini agar hanya Anda yang bisa membuka hide counter dan analisa pengunjung.'}
+            </p>
           </div>
-          <h2 className="mt-4 text-lg font-black tracking-tight" style={{ color: NAVY }}>
-            Hide Counter &amp; Analisa Owner
-          </h2>
-          <p className="mt-1.5 text-xs leading-relaxed text-gray-600">
-            Penghitung kunjungan berjalan tersembunyi di latar belakang dan data statistik hanya
-            dapat dilihat oleh pemilik aplikasi yang terverifikasi.
-          </p>
 
-          {authError && (
-            <p className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
-              {authError}
+          {shownError && (
+            <p className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+              {shownError}
             </p>
           )}
 
-          <button
-            type="button"
-            disabled={signingIn}
-            onClick={() => void loginAsOwner()}
-            className="mt-5 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-extrabold text-white shadow-sm active:scale-[0.98] disabled:opacity-60"
-            style={{ backgroundColor: NAVY }}
+          <form
+            onSubmit={configured ? handleLoginSubmit : handleSetupSubmit}
+            className="mt-4 space-y-3"
           >
-            <i className="ri-google-fill" style={{ fontSize: 18, color: GOLD }} />
-            <span className="whitespace-nowrap">
-              {signingIn ? 'Membuka Login Google...' : 'Masuk dengan Google (Owner)'}
-            </span>
-          </button>
+            <div>
+              <label className="mb-1 block text-xs font-bold text-gray-700">
+                {configured ? 'Password Owner' : 'Password Baru (min. 6 karakter)'}
+              </label>
+              <div className="relative">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  value={passwordInput}
+                  onChange={(e) => setPasswordInput(e.target.value)}
+                  placeholder="Masukkan password Owner..."
+                  autoComplete={configured ? 'current-password' : 'new-password'}
+                  className="h-12 w-full rounded-xl border border-gray-300 bg-gray-50 pl-3.5 pr-11 text-sm font-semibold text-gray-900 focus:border-[#1E3A5F] focus:bg-white focus:outline-none"
+                />
+                <button
+                  type="button"
+                  aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute right-1 top-1 flex h-10 w-10 items-center justify-center rounded-lg text-gray-500"
+                >
+                  <i
+                    className={showPassword ? 'ri-eye-off-line' : 'ri-eye-line'}
+                    style={{ fontSize: 18 }}
+                  />
+                </button>
+              </div>
+            </div>
+
+            {!configured && (
+              <div>
+                <label className="mb-1 block text-xs font-bold text-gray-700">
+                  Ulangi Password
+                </label>
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  value={confirmPasswordInput}
+                  onChange={(e) => setConfirmPasswordInput(e.target.value)}
+                  placeholder="Ketik ulang password..."
+                  autoComplete="new-password"
+                  className="h-12 w-full rounded-xl border border-gray-300 bg-gray-50 px-3.5 text-sm font-semibold text-gray-900 focus:border-[#1E3A5F] focus:bg-white focus:outline-none"
+                />
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={authLoading}
+              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-extrabold text-white shadow-sm active:scale-[0.98] disabled:opacity-60"
+              style={{ backgroundColor: NAVY }}
+            >
+              <i
+                className={configured ? 'ri-login-box-line' : 'ri-check-double-line'}
+                style={{ fontSize: 18, color: GOLD }}
+              />
+              <span className="whitespace-nowrap">
+                {authLoading
+                  ? 'Memproses...'
+                  : configured
+                    ? 'Buka Analisa Pengunjung'
+                    : 'Simpan Password & Masuk'}
+              </span>
+            </button>
+          </form>
         </div>
       </div>
     );
   }
 
-  // Gate 2: Logged in with non-owner email
-  if (!isOwner) {
-    return (
-      <div className="flex flex-1 flex-col items-center justify-center p-5">
-        <div className="w-full rounded-2xl border border-red-200 bg-white p-6 text-center shadow-sm">
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-red-50 text-red-600">
-            <i className="ri-shield-cross-fill" style={{ fontSize: 30 }} />
-          </div>
-          <h2 className="mt-4 text-lg font-black text-red-700">Akses Ditolak</h2>
-          <p className="mt-1.5 text-xs leading-relaxed text-gray-600">
-            Akun <b>{user.email || 'ini'}</b> tidak memiliki izin Owner. Hide counter dan data
-            pengunjung tetap terkunci dan hanya dapat dibuka oleh akun Owner utama.
-          </p>
-          <button
-            type="button"
-            onClick={() => void logoutOwner()}
-            className="mt-5 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-gray-900 px-4 py-3 text-sm font-bold text-white active:scale-[0.98]"
-          >
-            <i className="ri-logout-box-r-line" style={{ fontSize: 18 }} />
-            <span className="whitespace-nowrap">Keluar &amp; Ganti Akun</span>
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  const totalHitsDisplay = totalServerHits ?? events.length;
   const hitDiff = analytics.todayHits - analytics.yesterdayHits;
 
   return (
@@ -516,11 +556,10 @@ function OwnerAnalyticsInner() {
               Hide Counter · Khusus Owner
             </p>
             <p className="mt-1 text-4xl font-black tracking-tight tabular-nums">
-              {totalHitsDisplay.toLocaleString('id-ID')}
+              {totalServerHits.toLocaleString('id-ID')}
             </p>
             <p className="mt-1 text-xs font-medium text-white/85">
-              Total kunjungan tercatat{' '}
-              <span aria-hidden="true">·</span>{' '}
+              Total kunjungan tercatat <span aria-hidden="true">·</span>{' '}
               <span className="font-bold" style={{ color: GOLD }}>
                 Tersembunyi dari publik
               </span>
@@ -529,7 +568,7 @@ function OwnerAnalyticsInner() {
           <button
             type="button"
             aria-label="Muat ulang data analisa"
-            onClick={() => setRefreshTick((t) => t + 1)}
+            onClick={() => void loadDashboard()}
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/15 text-white active:scale-95"
           >
             <i
@@ -544,9 +583,30 @@ function OwnerAnalyticsInner() {
           <span aria-hidden="true">·</span>
           <span>Unik hari ini: {analytics.todayUnique.toLocaleString('id-ID')}</span>
           <span aria-hidden="true">·</span>
-          <span>{user.email}</span>
+          <span>
+            Storage:{' '}
+            {storageMode === 'redis'
+              ? 'Redis KV Permanen'
+              : storageMode === 'vercel-tmp'
+                ? 'Serverless Aktif'
+                : 'Disk Lokal'}
+          </span>
         </div>
       </div>
+
+      {fetchError && (
+        <div className="rounded-2xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700">
+          {fetchError}
+        </div>
+      )}
+
+      {storageMode === 'vercel-tmp' && (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-900">
+          <b>Info Penyimpanan Vercel:</b> Tanpa database Redis, data counter tersimpan selama server
+          aktif. Untuk penyimpanan permanen lintas cold-start, hubungkan <b>Upstash Redis</b> gratis
+          di integrasi Vercel (`UPSTASH_REDIS_REST_URL` &amp; `UPSTASH_REDIS_REST_TOKEN`).
+        </div>
+      )}
 
       {/* 2. Filter Rentang Waktu */}
       <div
@@ -570,9 +630,7 @@ function OwnerAnalyticsInner() {
               onClick={() => setRange(item.id)}
               className="min-h-[40px] whitespace-nowrap rounded-lg px-2 text-xs font-bold transition-colors"
               style={
-                active
-                  ? { backgroundColor: NAVY, color: '#FFFFFF' }
-                  : { color: '#4B5563' }
+                active ? { backgroundColor: NAVY, color: '#FFFFFF' } : { color: '#4B5563' }
               }
             >
               {item.label}
@@ -672,7 +730,6 @@ function OwnerAnalyticsInner() {
           })}
         </div>
 
-        {/* Distribusi Jam Aktif 00-23 */}
         <div className="mt-4 border-t border-gray-100 pt-3">
           <div className="flex items-center justify-between">
             <p className="text-xs font-bold text-gray-700">Aktivitas Per Jam (00–23)</p>
@@ -710,7 +767,7 @@ function OwnerAnalyticsInner() {
         </div>
       </div>
 
-      {/* 5. Halaman Paling Sering Dibuka */}
+      {/* 5. Halaman Paling Populer */}
       <div className="rounded-2xl bg-white p-4 shadow-sm">
         <p className="text-sm font-extrabold" style={{ color: NAVY }}>
           Halaman Paling Populer
@@ -819,9 +876,7 @@ function OwnerAnalyticsInner() {
           <p className="text-sm font-extrabold" style={{ color: NAVY }}>
             Kunjungan Terbaru
           </p>
-          <span className="text-[11px] font-semibold text-gray-500 tabular-nums">
-            15 terakhir
-          </span>
+          <span className="text-[11px] font-semibold text-gray-500 tabular-nums">15 terakhir</span>
         </div>
         {filteredEvents.length === 0 ? (
           <p className="mt-2 text-xs text-gray-500">Belum ada kunjungan tercatat.</p>
@@ -852,7 +907,7 @@ function OwnerAnalyticsInner() {
       </div>
 
       {/* 8. Pengaturan & Aksi Owner */}
-      <div className="rounded-2xl bg-white p-4 shadow-sm space-y-3">
+      <div className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
         <p className="text-sm font-extrabold" style={{ color: NAVY }}>
           Pengaturan Owner
         </p>
@@ -861,7 +916,7 @@ function OwnerAnalyticsInner() {
           <div className="min-w-0 flex-1">
             <p className="text-xs font-bold text-gray-800">Abaikan kunjungan Owner sendiri</p>
             <p className="text-[11px] text-gray-500">
-              Saat login sebagai Owner, aktivitas Anda tidak menambah hit counter
+              Saat sesi Owner aktif, aktivitas Anda tidak menambah hit counter
             </p>
           </div>
           <button
@@ -895,7 +950,7 @@ function OwnerAnalyticsInner() {
 
           <button
             type="button"
-            onClick={() => void logoutOwner()}
+            onClick={logoutOwner}
             className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-gray-200 bg-gray-50 px-3 text-xs font-bold text-gray-800 active:scale-[0.98]"
           >
             <i className="ri-logout-box-r-line" style={{ fontSize: 16, color: '#DC2626' }} />
@@ -903,10 +958,70 @@ function OwnerAnalyticsInner() {
           </button>
         </div>
 
+        {!usingEnvPasscode && (
+          <div>
+            <button
+              type="button"
+              onClick={() => {
+                setShowChangePw((v) => !v);
+                setLocalFormError(null);
+              }}
+              className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 text-xs font-bold text-gray-700"
+            >
+              <i className="ri-key-2-line" style={{ fontSize: 16, color: NAVY }} />
+              <span className="whitespace-nowrap">
+                {showChangePw ? 'Tutup Ubah Password' : 'Ubah Password Owner'}
+              </span>
+            </button>
+
+            {showChangePw && (
+              <form
+                onSubmit={handleChangePwSubmit}
+                className="mt-2.5 space-y-2 rounded-xl border border-gray-200 bg-gray-50 p-3"
+              >
+                {(localFormError || authError) && (
+                  <p className="text-xs font-semibold text-red-700">
+                    {localFormError || authError}
+                  </p>
+                )}
+                <input
+                  type="password"
+                  value={curPw}
+                  onChange={(e) => setCurPw(e.target.value)}
+                  placeholder="Password saat ini"
+                  className="h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-xs font-semibold"
+                />
+                <input
+                  type="password"
+                  value={newPw}
+                  onChange={(e) => setNewPw(e.target.value)}
+                  placeholder="Password baru (min. 6 karakter)"
+                  className="h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-xs font-semibold"
+                />
+                <input
+                  type="password"
+                  value={confirmNewPw}
+                  onChange={(e) => setConfirmNewPw(e.target.value)}
+                  placeholder="Ulangi password baru"
+                  className="h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-xs font-semibold"
+                />
+                <button
+                  type="submit"
+                  disabled={authLoading}
+                  className="min-h-[44px] w-full rounded-lg text-xs font-bold text-white"
+                  style={{ backgroundColor: NAVY }}
+                >
+                  {authLoading ? 'Menyimpan...' : 'Simpan Password Baru'}
+                </button>
+              </form>
+            )}
+          </div>
+        )}
+
         {!confirmPurge ? (
           <button
             type="button"
-            disabled={events.length === 0}
+            disabled={events.length === 0 && totalServerHits === 0}
             onClick={() => setConfirmPurge(true)}
             className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-red-50 px-3 text-xs font-bold text-red-700 active:scale-[0.98] disabled:opacity-50"
           >
@@ -916,23 +1031,31 @@ function OwnerAnalyticsInner() {
         ) : (
           <div className="rounded-xl border border-red-200 bg-red-50 p-3">
             <p className="text-xs font-bold text-red-800">
-              Hapus hingga 200 log kunjungan terbaru dari database?
+              Pilih jenis pembersihan data kunjungan:
             </p>
-            <div className="mt-2.5 flex gap-2">
+            <div className="mt-2.5 flex flex-col gap-2">
               <button
                 type="button"
-                onClick={() => setConfirmPurge(false)}
-                className="min-h-[44px] flex-1 rounded-lg bg-white px-3 text-xs font-bold text-gray-700"
+                disabled={purging}
+                onClick={() => void handlePurge(false)}
+                className="min-h-[44px] w-full rounded-lg bg-white px-3 text-xs font-bold text-gray-800"
               >
-                Batal
+                Hapus Log Saja (Total Counter Tetap)
               </button>
               <button
                 type="button"
                 disabled={purging}
-                onClick={() => void handlePurgeAll()}
-                className="min-h-[44px] flex-1 rounded-lg bg-red-600 px-3 text-xs font-bold text-white disabled:opacity-60"
+                onClick={() => void handlePurge(true)}
+                className="min-h-[44px] w-full rounded-lg bg-red-600 px-3 text-xs font-bold text-white disabled:opacity-60"
               >
-                {purging ? 'Menghapus...' : 'Ya, Hapus'}
+                {purging ? 'Menghapus...' : 'Reset Semua (Log + Total Counter ke 0)'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmPurge(false)}
+                className="min-h-[40px] w-full rounded-lg text-xs font-semibold text-gray-600"
+              >
+                Batal
               </button>
             </div>
           </div>
