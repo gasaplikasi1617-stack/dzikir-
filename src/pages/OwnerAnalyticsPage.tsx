@@ -43,6 +43,20 @@ function getDateKeyOffset(daysAgo: number): string {
   return getLocalDateKey(d);
 }
 
+function getEventDateKey(ev: { createdAtMs?: number; dateKey: string }): string {
+  if (typeof ev.createdAtMs === 'number' && Number.isFinite(ev.createdAtMs) && ev.createdAtMs > 0) {
+    return getLocalDateKey(new Date(ev.createdAtMs));
+  }
+  return ev.dateKey;
+}
+
+function getEventHour(ev: { createdAtMs?: number; hour: number }): number {
+  if (typeof ev.createdAtMs === 'number' && Number.isFinite(ev.createdAtMs) && ev.createdAtMs > 0) {
+    return new Date(ev.createdAtMs).getHours();
+  }
+  return ev.hour;
+}
+
 function formatShortDate(dateKey: string): string {
   const parts = dateKey.split('-');
   if (parts.length !== 3) return dateKey;
@@ -109,37 +123,43 @@ function OwnerAnalyticsInner() {
   const [newPw, setNewPw] = useState('');
   const [confirmNewPw, setConfirmNewPw] = useState('');
 
-  const loadDashboard = useCallback(async () => {
-    if (!token) return;
-    setLoadingData(true);
-    setFetchError(null);
-    try {
-      const res = await fetch('/api/owner-analytics?action=dashboard', {
-        headers: { Authorization: `Bearer ${token}` },
-        cache: 'no-store',
-      });
-      if (res.status === 401) {
-        logoutOwner();
-        return;
+  const [nowDayStamp, setNowDayStamp] = useState<string>(() => getLocalDateKey(new Date()));
+
+  const loadDashboard = useCallback(
+    async (silent = false) => {
+      if (!token) return;
+      if (!silent) setLoadingData(true);
+      setFetchError(null);
+      try {
+        const res = await fetch(`/api/owner-analytics?action=dashboard&_t=${Date.now()}`, {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: 'no-store',
+        });
+        if (res.status === 401) {
+          logoutOwner();
+          return;
+        }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = (await res.json()) as {
+          totalHits?: number;
+          events?: VisitEventRow[];
+          excludeOwnerVisits?: boolean;
+        };
+        setTotalServerHits(typeof data.totalHits === 'number' ? data.totalHits : 0);
+        setEvents(Array.isArray(data.events) ? data.events : []);
+        setNowDayStamp(getLocalDateKey(new Date()));
+        if (typeof data.excludeOwnerVisits === 'boolean') {
+          setExcludeOwnerVisits(data.excludeOwnerVisits);
+          setCachedExcludeOwnerVisits(data.excludeOwnerVisits);
+        }
+      } catch {
+        setFetchError('Gagal mengambil data analisa dari server.');
+      } finally {
+        if (!silent) setLoadingData(false);
       }
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = (await res.json()) as {
-        totalHits?: number;
-        events?: VisitEventRow[];
-        excludeOwnerVisits?: boolean;
-      };
-      setTotalServerHits(typeof data.totalHits === 'number' ? data.totalHits : 0);
-      setEvents(Array.isArray(data.events) ? data.events : []);
-      if (typeof data.excludeOwnerVisits === 'boolean') {
-        setExcludeOwnerVisits(data.excludeOwnerVisits);
-        setCachedExcludeOwnerVisits(data.excludeOwnerVisits);
-      }
-    } catch {
-      setFetchError('Gagal mengambil data analisa dari server.');
-    } finally {
-      setLoadingData(false);
-    }
-  }, [token, logoutOwner]);
+    },
+    [token, logoutOwner]
+  );
 
   useEffect(() => {
     if (!isAuthReady || !isOwner || !token) {
@@ -147,11 +167,24 @@ function OwnerAnalyticsInner() {
       setTotalServerHits(0);
       return;
     }
-    void loadDashboard();
+    void loadDashboard(false);
     const interval = window.setInterval(() => {
-      void loadDashboard();
-    }, 15_000);
-    return () => window.clearInterval(interval);
+      if (document.visibilityState === 'visible') {
+        void loadDashboard(true);
+      }
+    }, 5_000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void loadDashboard(true);
+      }
+    };
+    window.addEventListener('focus', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', onVisible);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [isAuthReady, isOwner, token, loadDashboard]);
 
   const handleSetupSubmit = async (e: FormEvent) => {
@@ -207,21 +240,30 @@ function OwnerAnalyticsInner() {
     }
   };
 
-  const todayKey = useMemo(() => getLocalDateKey(new Date()), []);
-  const yesterdayKey = useMemo(() => getDateKeyOffset(1), []);
-  const start7dKey = useMemo(() => getDateKeyOffset(6), []);
-  const start30dKey = useMemo(() => getDateKeyOffset(29), []);
+  const todayKey = nowDayStamp;
+  const yesterdayKey = useMemo(() => {
+    void nowDayStamp;
+    return getDateKeyOffset(1);
+  }, [nowDayStamp]);
+  const start7dKey = useMemo(() => {
+    void nowDayStamp;
+    return getDateKeyOffset(6);
+  }, [nowDayStamp]);
+  const start30dKey = useMemo(() => {
+    void nowDayStamp;
+    return getDateKeyOffset(29);
+  }, [nowDayStamp]);
 
   const filteredEvents = useMemo(() => {
-    if (range === 'today') return events.filter((e) => e.dateKey === todayKey);
-    if (range === '7d') return events.filter((e) => e.dateKey >= start7dKey);
-    if (range === '30d') return events.filter((e) => e.dateKey >= start30dKey);
+    if (range === 'today') return events.filter((e) => getEventDateKey(e) === todayKey);
+    if (range === '7d') return events.filter((e) => getEventDateKey(e) >= start7dKey);
+    if (range === '30d') return events.filter((e) => getEventDateKey(e) >= start30dKey);
     return events;
   }, [events, range, todayKey, start7dKey, start30dKey]);
 
   const analytics = useMemo(() => {
-    const todayHits = events.filter((e) => e.dateKey === todayKey);
-    const yesterdayHits = events.filter((e) => e.dateKey === yesterdayKey);
+    const todayHits = events.filter((e) => getEventDateKey(e) === todayKey);
+    const yesterdayHits = events.filter((e) => getEventDateKey(e) === yesterdayKey);
     const todayUnique = new Set(todayHits.map((e) => e.visitorId)).size;
 
     const uniqueVisitors = new Set(filteredEvents.map((e) => e.visitorId)).size;
@@ -236,7 +278,7 @@ function OwnerAnalyticsInner() {
     const dailySeries: Array<{ dateKey: string; label: string; hits: number; unique: number }> = [];
     for (let i = spanDays - 1; i >= 0; i--) {
       const dk = getDateKeyOffset(i);
-      const dayRows = events.filter((e) => e.dateKey === dk);
+      const dayRows = events.filter((e) => getEventDateKey(e) === dk);
       dailySeries.push({
         dateKey: dk,
         label: formatShortDate(dk),
@@ -248,7 +290,8 @@ function OwnerAnalyticsInner() {
 
     const hourBuckets = Array.from({ length: 24 }, (_, hr) => ({ hour: hr, hits: 0 }));
     for (const ev of filteredEvents) {
-      if (ev.hour >= 0 && ev.hour <= 23) hourBuckets[ev.hour].hits += 1;
+      const hr = getEventHour(ev);
+      if (hr >= 0 && hr <= 23) hourBuckets[hr].hits += 1;
     }
     const maxHourHits = Math.max(1, ...hourBuckets.map((h) => h.hits));
     const peakHour = hourBuckets.reduce(
@@ -912,7 +955,7 @@ function OwnerAnalyticsInner() {
                     {formatClockTime(ev.createdAtMs)}
                   </p>
                   <p className="text-[10px] tabular-nums text-gray-400">
-                    {formatShortDate(ev.dateKey)}
+                    {formatShortDate(getEventDateKey(ev))}
                   </p>
                 </div>
               </div>

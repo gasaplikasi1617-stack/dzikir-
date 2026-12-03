@@ -5,7 +5,7 @@ const SESSION_ID_KEY = 'dz_anon_sid_v1';
 const LAST_HITS_SESSION_KEY = 'dz_recent_hits_v1';
 const EXCLUDE_OWNER_LOCAL_KEY = 'dz_exclude_owner_hits_v1';
 
-const ROUTE_DEDUP_MS = 45_000;
+const ROUTE_DEDUP_MS = 4_000;
 
 export type DeviceType = 'mobile' | 'tablet' | 'desktop';
 export type OsFamily = 'Android' | 'iOS' | 'Windows' | 'macOS' | 'Linux' | 'Lainnya';
