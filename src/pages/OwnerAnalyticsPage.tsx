@@ -585,11 +585,13 @@ function OwnerAnalyticsInner() {
           <span aria-hidden="true">·</span>
           <span>
             Storage:{' '}
-            {storageMode === 'redis'
-              ? 'Redis KV Permanen'
-              : storageMode === 'vercel-tmp'
-                ? 'Serverless Aktif'
-                : 'Disk Lokal'}
+            {storageMode === 'supabase'
+              ? 'Supabase Permanen'
+              : storageMode === 'redis'
+                ? 'Redis KV Permanen'
+                : storageMode === 'vercel-tmp'
+                  ? 'Serverless Sementara'
+                  : 'Disk Lokal'}
           </span>
         </div>
       </div>
@@ -602,9 +604,10 @@ function OwnerAnalyticsInner() {
 
       {storageMode === 'vercel-tmp' && (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-900">
-          <b>Info Penyimpanan Vercel:</b> Tanpa database Redis, data counter tersimpan selama server
-          aktif. Untuk penyimpanan permanen lintas cold-start, hubungkan <b>Upstash Redis</b> gratis
-          di integrasi Vercel (`UPSTASH_REDIS_REST_URL` &amp; `UPSTASH_REDIS_REST_TOKEN`).
+          <b>Info Penyimpanan Vercel:</b> Tanpa database eksternal, data counter hanya tersimpan
+          sementara selama server aktif. Agar hasil pengunjung permanen dan tidak hilang,
+          hubungkan <b>Supabase</b> (`SUPABASE_URL` &amp; `SUPABASE_SERVICE_ROLE_KEY`) atau{' '}
+          <b>Upstash Redis</b> di Environment Variables Vercel.
         </div>
       )}
 

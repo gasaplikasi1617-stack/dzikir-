@@ -9,7 +9,7 @@ import {
 } from 'react';
 import { setCachedExcludeOwnerVisits } from '../utils/visitorAnalytics';
 
-export type StorageMode = 'redis' | 'disk' | 'vercel-tmp';
+export type StorageMode = 'supabase' | 'redis' | 'disk' | 'vercel-tmp';
 
 interface OwnerAuthContextValue {
   token: string | null;
