@@ -77,6 +77,8 @@ interface GasResponsePayload {
 const MAX_EVENTS = 2000;
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
 const REDIS_STORE_KEY = 'dzikir_owner_analytics_v1';
+const DEFAULT_GAS_WEBAPP_URL =
+  'https://script.google.com/macros/s/AKfycbxTlMxFDb1mbgW8BLBqv930J8AeDKLwqSjDorE2Thx1ZiabXAzf7BSxmY_gl8CSjY3d/exec';
 const EPHEMERAL_FALLBACK_KEY = crypto.randomBytes(32);
 
 const ALLOWED_DEVICES = new Set<DeviceType>(['mobile', 'tablet', 'desktop']);
@@ -144,7 +146,7 @@ function validateGasUrl(rawUrl: string): { validUrl: string | null; issue: strin
 }
 
 function getGasConfig(): { cfg: GasConfig | null; issue: string | null; hasGasUrl: boolean } {
-  const rawUrl = cleanEnvVal(process.env.GAS_WEBAPP_URL);
+  const rawUrl = cleanEnvVal(process.env.GAS_WEBAPP_URL) || DEFAULT_GAS_WEBAPP_URL;
   const secret = cleanEnvVal(process.env.GAS_API_SECRET);
   if (!rawUrl) {
     return { cfg: null, issue: null, hasGasUrl: false };
