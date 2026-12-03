@@ -9,12 +9,11 @@ import {
 } from 'react';
 import { setCachedExcludeOwnerVisits } from '../utils/visitorAnalytics';
 
-export type StorageMode = 'supabase' | 'redis' | 'disk' | 'vercel-tmp';
+export type StorageMode = 'apps-script' | 'redis' | 'disk' | 'vercel-tmp';
 
 export interface EnvDiagnostics {
-  hasSupabaseUrl: boolean;
-  hasSupabaseKey: boolean;
-  supabaseUrlValid: boolean;
+  hasGasUrl: boolean;
+  gasUrlValid: boolean;
 }
 
 interface OwnerAuthContextValue {

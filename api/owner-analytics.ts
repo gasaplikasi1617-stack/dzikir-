@@ -20,7 +20,7 @@ export interface ApiResLike {
 export type DeviceType = 'mobile' | 'tablet' | 'desktop';
 export type OsFamily = 'Android' | 'iOS' | 'Windows' | 'macOS' | 'Linux' | 'Lainnya';
 export type AppMode = 'pwa' | 'browser';
-export type StorageMode = 'supabase' | 'redis' | 'disk' | 'vercel-tmp';
+export type StorageMode = 'apps-script' | 'redis' | 'disk' | 'vercel-tmp';
 
 export interface StoredVisitEvent {
   id: string;
@@ -54,48 +54,35 @@ interface AnalyticsStoreData {
   events: StoredVisitEvent[];
 }
 
-interface SupabaseCredentials {
-  baseUrl: string;
-  key: string;
+interface GasConfig {
+  url: string;
+  secret: string;
 }
 
-interface SupabaseConfigRow {
-  id?: number;
-  total_hits?: number | string | null;
-  exclude_owner_visits?: boolean | null;
-  auth_salt?: string | null;
-  auth_hash?: string | null;
-  session_secret?: string | null;
-  updated_at?: string | null;
-}
-
-interface SupabaseVisitRow {
-  id?: string;
-  visitor_id?: string;
-  session_id?: string;
-  path?: string;
-  page_label?: string;
-  date_key?: string;
-  hour?: number;
-  device_type?: DeviceType;
-  os_family?: OsFamily;
-  app_mode?: AppMode;
-  referrer_host?: string;
-  city?: string;
-  is_new_visitor?: boolean;
-  created_at_ms?: number | string;
+interface GasResponsePayload {
+  ok?: boolean;
+  error?: string;
+  totalHits?: number;
+  config?: {
+    totalHits?: number;
+    excludeOwnerVisits?: boolean;
+    authSalt?: string | null;
+    authHash?: string | null;
+    sessionSecret?: string | null;
+    updatedAtMs?: number;
+  };
+  events?: unknown[];
 }
 
 const MAX_EVENTS = 2000;
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
 const REDIS_STORE_KEY = 'dzikir_owner_analytics_v1';
-const SUPABASE_CONFIG_TABLE = 'owner_analytics_config';
-const SUPABASE_VISITS_TABLE = 'owner_analytics_visits';
 const EPHEMERAL_FALLBACK_KEY = crypto.randomBytes(32);
 
 const ALLOWED_DEVICES = new Set<DeviceType>(['mobile', 'tablet', 'desktop']);
 const ALLOWED_OS = new Set<OsFamily>(['Android', 'iOS', 'Windows', 'macOS', 'Linux', 'Lainnya']);
 const ALLOWED_MODES = new Set<AppMode>(['pwa', 'browser']);
+const ALLOWED_GAS_HOSTS = new Set<string>(['script.google.com', 'script.googleusercontent.com']);
 
 function createEmptyStore(): AnalyticsStoreData {
   return {
@@ -119,94 +106,59 @@ function isVercelRuntime(): boolean {
   );
 }
 
-function getSupabaseKeyIssue(key: string): string | null {
-  if (key.startsWith('sb_publishable_')) {
-    return 'SUPABASE_SERVICE_ROLE_KEY masih berisi Publishable Key (sb_publishable_...). Ganti dengan Secret Key (sb_secret_...) dari Supabase Settings → API Keys.';
-  }
-  if (key.startsWith('eyJ')) {
-    const parts = key.split('.');
-    if (parts.length === 3 && parts[1]) {
-      try {
-        const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as {
-          role?: string;
-        };
-        if (payload.role === 'anon') {
-          return 'SUPABASE_SERVICE_ROLE_KEY masih berisi kunci anon (publik). Ganti dengan kunci service_role atau Secret Key (sb_secret_...) dari Supabase Settings → API Keys.';
-        }
-      } catch {
-        // ignore non-standard token
-      }
-    }
-  }
-  return null;
-}
-
 function cleanEnvVal(val: string | undefined): string {
   if (!val) return '';
   return val.trim().replace(/^["'](.*)["']$/, '$1').trim();
 }
 
-function getRawSupabaseEnv(): { rawUrl: string; rawKey: string } {
-  const rawUrl = cleanEnvVal(
-    process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL
-  );
-  const rawKey = cleanEnvVal(
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-      process.env.SUPABASE_SECRET_KEY ||
-      process.env.SUPABASE_SERVICE_KEY
-  );
-  return { rawUrl, rawKey };
-}
-
-function normalizeSupabaseUrl(rawUrl: string): string | null {
-  if (!rawUrl) return null;
-  const normalizedUrl =
-    /^https?:\/\//i.test(rawUrl)
-      ? rawUrl
-      : rawUrl.includes('localhost') || rawUrl.startsWith('127.0.0.1')
-        ? `http://${rawUrl}`
-        : `https://${rawUrl}`;
+function validateGasUrl(rawUrl: string): { validUrl: string | null; issue: string | null } {
+  if (!rawUrl) return { validUrl: null, issue: null };
   try {
-    const parsed = new URL(normalizedUrl);
-    const isLocalHttp =
-      parsed.protocol === 'http:' &&
-      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1');
-    if (parsed.protocol !== 'https:' && !isLocalHttp) {
-      return null;
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') {
+      return {
+        validUrl: null,
+        issue: 'GAS_WEBAPP_URL harus menggunakan HTTPS (https://script.google.com/macros/s/.../exec).',
+      };
     }
-    return parsed.origin;
+    if (!ALLOWED_GAS_HOSTS.has(parsed.hostname)) {
+      return {
+        validUrl: null,
+        issue: 'GAS_WEBAPP_URL harus berasal dari domain resmi script.google.com.',
+      };
+    }
+    if (parsed.pathname.endsWith('/dev')) {
+      return {
+        validUrl: parsed.toString(),
+        issue:
+          'GAS_WEBAPP_URL masih memakai URL uji (/dev). Deploy Web App dan salin URL produksi yang berakhiran /exec.',
+      };
+    }
+    return { validUrl: parsed.toString(), issue: null };
   } catch {
-    return null;
+    return {
+      validUrl: null,
+      issue: 'Format GAS_WEBAPP_URL tidak valid.',
+    };
   }
 }
 
-function getSupabaseCredentials(): SupabaseCredentials | null {
-  const { rawUrl, rawKey } = getRawSupabaseEnv();
-  const baseUrl = normalizeSupabaseUrl(rawUrl);
-  if (!baseUrl || !rawKey) return null;
-  return { baseUrl, key: rawKey };
-}
-
-function getEnvDiagnostics() {
-  const { rawUrl, rawKey } = getRawSupabaseEnv();
-  return {
-    hasSupabaseUrl: rawUrl.length > 0,
-    hasSupabaseKey: rawKey.length > 0,
-    supabaseUrlValid: rawUrl.length === 0 ? true : normalizeSupabaseUrl(rawUrl) !== null,
-  };
+function getGasConfig(): { cfg: GasConfig | null; issue: string | null; hasGasUrl: boolean } {
+  const rawUrl = cleanEnvVal(process.env.GAS_WEBAPP_URL);
+  const secret = cleanEnvVal(process.env.GAS_API_SECRET);
+  if (!rawUrl) {
+    return { cfg: null, issue: null, hasGasUrl: false };
+  }
+  const { validUrl, issue } = validateGasUrl(rawUrl);
+  if (!validUrl) {
+    return { cfg: null, issue, hasGasUrl: true };
+  }
+  return { cfg: { url: validUrl, secret }, issue, hasGasUrl: true };
 }
 
 function getRedisCredentials(): { url: string; token: string } | null {
-  const url = (
-    process.env.UPSTASH_REDIS_REST_URL ||
-    process.env.KV_REST_API_URL ||
-    ''
-  ).trim();
-  const token = (
-    process.env.UPSTASH_REDIS_REST_TOKEN ||
-    process.env.KV_REST_API_TOKEN ||
-    ''
-  ).trim();
+  const url = cleanEnvVal(process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL);
+  const token = cleanEnvVal(process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN);
   if (url && token) {
     return { url: url.replace(/\/+$/, ''), token };
   }
@@ -214,7 +166,8 @@ function getRedisCredentials(): { url: string; token: string } | null {
 }
 
 function getStorageMode(): StorageMode {
-  if (getSupabaseCredentials()) return 'supabase';
+  const { cfg } = getGasConfig();
+  if (cfg) return 'apps-script';
   if (getRedisCredentials()) return 'redis';
   if (isVercelRuntime()) return 'vercel-tmp';
   return 'disk';
@@ -228,215 +181,103 @@ function getLocalStorePath(): string {
   return path.join(baseDir, 'visitor-analytics.json');
 }
 
-function supabaseHeaders(key: string, extra?: Record<string, string>): Record<string, string> {
-  const headers: Record<string, string> = {
-    apikey: key,
-    ...extra,
-  };
-  // Legacy service_role keys are JWTs (eyJ...); newer sb_secret_ keys authenticate via apikey header.
-  if (key.startsWith('eyJ')) {
-    headers.Authorization = `Bearer ${key}`;
+async function callGasWebApp(
+  cfg: GasConfig,
+  op: 'readConfig' | 'readDashboard' | 'writeConfig' | 'recordHit' | 'purgeVisits',
+  payload: Record<string, unknown> = {}
+): Promise<GasResponsePayload> {
+  const bodyObj: Record<string, unknown> = { op, ...payload };
+  if (cfg.secret) {
+    bodyObj.secret = cfg.secret;
   }
-  return headers;
+
+  const resp = await fetch(cfg.url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(bodyObj),
+    redirect: 'follow',
+    signal: AbortSignal.timeout(9000),
+  });
+
+  const text = await resp.text();
+  const trimmed = text.trim();
+
+  if (trimmed.startsWith('<')) {
+    throw new Error(
+      'GAS_HTML_RESPONSE: Google Apps Script mengembalikan halaman login/HTML. Pastikan Deploy Web App diatur "Who has access: Anyone" (Siapa saja) dan memakai URL /exec.'
+    );
+  }
+
+  let parsed: GasResponsePayload;
+  try {
+    parsed = JSON.parse(trimmed) as GasResponsePayload;
+  } catch {
+    throw new Error(
+      `GAS_INVALID_JSON: Respons Google Apps Script tidak valid (HTTP ${resp.status}).`
+    );
+  }
+
+  if (!resp.ok || parsed.ok === false) {
+    throw new Error(parsed.error || `Google Apps Script error (HTTP ${resp.status}).`);
+  }
+
+  return parsed;
 }
 
-function mapSupabaseConfigRow(row: SupabaseConfigRow | undefined): AnalyticsStoreData {
-  const empty = createEmptyStore();
-  if (!row) return empty;
-  const totalHitsNum = Number(row.total_hits ?? 0);
+function mapGasStore(payload: GasResponsePayload): AnalyticsStoreData {
+  const cfg = payload.config ?? {};
   const auth: StoredOwnerAuth | null =
-    typeof row.auth_salt === 'string' &&
-    typeof row.auth_hash === 'string' &&
-    row.auth_salt.length >= 16 &&
-    row.auth_hash.length >= 64
+    typeof cfg.authSalt === 'string' &&
+    typeof cfg.authHash === 'string' &&
+    cfg.authSalt.length >= 16 &&
+    cfg.authHash.length >= 64
       ? {
-          salt: row.auth_salt,
-          hash: row.auth_hash,
-          updatedAtMs: row.updated_at ? Date.parse(row.updated_at) || Date.now() : Date.now(),
+          salt: cfg.authSalt,
+          hash: cfg.authHash,
+          updatedAtMs: typeof cfg.updatedAtMs === 'number' ? cfg.updatedAtMs : Date.now(),
         }
       : null;
 
+  const rawEvents = Array.isArray(payload.events) ? payload.events : [];
+  const events: StoredVisitEvent[] = [];
+  for (const item of rawEvents) {
+    if (!item || typeof item !== 'object') continue;
+    const r = item as Record<string, unknown>;
+    if (typeof r.id !== 'string' || typeof r.visitorId !== 'string') continue;
+    events.push({
+      id: r.id,
+      visitorId: r.visitorId,
+      sessionId: typeof r.sessionId === 'string' ? r.sessionId : r.visitorId,
+      path: typeof r.path === 'string' ? r.path : '/',
+      pageLabel: typeof r.pageLabel === 'string' ? r.pageLabel : 'Halaman',
+      dateKey: typeof r.dateKey === 'string' ? r.dateKey : '',
+      hour: typeof r.hour === 'number' ? r.hour : Number(r.hour || 0),
+      deviceType: ALLOWED_DEVICES.has(r.deviceType as DeviceType)
+        ? (r.deviceType as DeviceType)
+        : 'mobile',
+      osFamily: ALLOWED_OS.has(r.osFamily as OsFamily) ? (r.osFamily as OsFamily) : 'Lainnya',
+      appMode: ALLOWED_MODES.has(r.appMode as AppMode) ? (r.appMode as AppMode) : 'browser',
+      referrerHost: typeof r.referrerHost === 'string' ? r.referrerHost : 'direct',
+      city: typeof r.city === 'string' ? r.city : '',
+      isNewVisitor: Boolean(r.isNewVisitor),
+      createdAtMs:
+        typeof r.createdAtMs === 'number' ? r.createdAtMs : Number(r.createdAtMs || Date.now()),
+    });
+  }
+
+  const totalNum = Number(cfg.totalHits ?? payload.totalHits ?? events.length);
   return {
     version: 1,
-    totalHits: Number.isFinite(totalHitsNum) && totalHitsNum >= 0 ? Math.round(totalHitsNum) : 0,
+    totalHits: Number.isFinite(totalNum) && totalNum >= 0 ? Math.max(Math.round(totalNum), events.length) : events.length,
     excludeOwnerVisits:
-      typeof row.exclude_owner_visits === 'boolean' ? row.exclude_owner_visits : true,
+      typeof cfg.excludeOwnerVisits === 'boolean' ? cfg.excludeOwnerVisits : true,
     auth,
     sessionSecret:
-      typeof row.session_secret === 'string' && row.session_secret.length >= 32
-        ? row.session_secret
+      typeof cfg.sessionSecret === 'string' && cfg.sessionSecret.length >= 32
+        ? cfg.sessionSecret
         : null,
-    events: [],
+    events: events.slice(0, MAX_EVENTS),
   };
-}
-
-function mapSupabaseVisitRow(row: SupabaseVisitRow): StoredVisitEvent | null {
-  if (!row || typeof row.id !== 'string' || typeof row.visitor_id !== 'string') return null;
-  const createdMs = Number(row.created_at_ms ?? 0);
-  return {
-    id: row.id,
-    visitorId: row.visitor_id,
-    sessionId: typeof row.session_id === 'string' ? row.session_id : row.visitor_id,
-    path: typeof row.path === 'string' ? row.path : '/',
-    pageLabel: typeof row.page_label === 'string' ? row.page_label : 'Halaman',
-    dateKey: typeof row.date_key === 'string' ? row.date_key : '',
-    hour: typeof row.hour === 'number' ? row.hour : 0,
-    deviceType: ALLOWED_DEVICES.has(row.device_type as DeviceType)
-      ? (row.device_type as DeviceType)
-      : 'mobile',
-    osFamily: ALLOWED_OS.has(row.os_family as OsFamily)
-      ? (row.os_family as OsFamily)
-      : 'Lainnya',
-    appMode: ALLOWED_MODES.has(row.app_mode as AppMode)
-      ? (row.app_mode as AppMode)
-      : 'browser',
-    referrerHost: typeof row.referrer_host === 'string' ? row.referrer_host : 'direct',
-    city: typeof row.city === 'string' ? row.city : '',
-    isNewVisitor: Boolean(row.is_new_visitor),
-    createdAtMs: Number.isFinite(createdMs) ? createdMs : Date.now(),
-  };
-}
-
-async function readSupabaseConfig(creds: SupabaseCredentials): Promise<AnalyticsStoreData> {
-  const url = `${creds.baseUrl}/rest/v1/${SUPABASE_CONFIG_TABLE}?id=eq.1&select=id,total_hits,exclude_owner_visits,auth_salt,auth_hash,session_secret,updated_at&limit=1`;
-  const resp = await fetch(url, {
-    headers: supabaseHeaders(creds.key),
-    signal: AbortSignal.timeout(5000),
-  });
-  if (!resp.ok) {
-    const errText = await resp.text().catch(() => '');
-    throw new Error(`Supabase config read failed (${resp.status}): ${errText}`);
-  }
-  const rows = (await resp.json()) as SupabaseConfigRow[];
-  return mapSupabaseConfigRow(rows[0]);
-}
-
-async function upsertSupabaseConfig(
-  creds: SupabaseCredentials,
-  fields: Partial<SupabaseConfigRow>
-): Promise<void> {
-  const url = `${creds.baseUrl}/rest/v1/${SUPABASE_CONFIG_TABLE}?on_conflict=id`;
-  const resp = await fetch(url, {
-    method: 'POST',
-    headers: supabaseHeaders(creds.key, {
-      'Content-Type': 'application/json',
-      Prefer: 'resolution=merge-duplicates,return=minimal',
-    }),
-    body: JSON.stringify({
-      id: 1,
-      ...fields,
-      updated_at: new Date().toISOString(),
-    }),
-    signal: AbortSignal.timeout(5000),
-  });
-  if (!resp.ok) {
-    const errText = await resp.text().catch(() => '');
-    throw new Error(`Supabase config write failed (${resp.status}): ${errText}`);
-  }
-}
-
-async function recordSupabaseHit(
-  creds: SupabaseCredentials,
-  ev: StoredVisitEvent,
-  currentConfig: AnalyticsStoreData
-): Promise<void> {
-  const insertResp = await fetch(`${creds.baseUrl}/rest/v1/${SUPABASE_VISITS_TABLE}`, {
-    method: 'POST',
-    headers: supabaseHeaders(creds.key, {
-      'Content-Type': 'application/json',
-      Prefer: 'return=minimal',
-    }),
-    body: JSON.stringify({
-      id: ev.id,
-      visitor_id: ev.visitorId,
-      session_id: ev.sessionId,
-      path: ev.path,
-      page_label: ev.pageLabel,
-      date_key: ev.dateKey,
-      hour: ev.hour,
-      device_type: ev.deviceType,
-      os_family: ev.osFamily,
-      app_mode: ev.appMode,
-      referrer_host: ev.referrerHost,
-      city: ev.city,
-      is_new_visitor: ev.isNewVisitor,
-      created_at_ms: ev.createdAtMs,
-    }),
-    signal: AbortSignal.timeout(5000),
-  });
-  if (!insertResp.ok) {
-    const errText = await insertResp.text().catch(() => '');
-    throw new Error(`Supabase visit insert failed (${insertResp.status}): ${errText}`);
-  }
-
-  // Prefer atomic SQL RPC increment if installed; fallback to config upsert otherwise.
-  const rpcResp = await fetch(`${creds.baseUrl}/rest/v1/rpc/increment_owner_hits`, {
-    method: 'POST',
-    headers: supabaseHeaders(creds.key, { 'Content-Type': 'application/json' }),
-    body: '{}',
-    signal: AbortSignal.timeout(4000),
-  });
-  if (!rpcResp.ok) {
-    await upsertSupabaseConfig(creds, { total_hits: currentConfig.totalHits + 1 });
-  }
-}
-
-async function readSupabaseDashboard(
-  creds: SupabaseCredentials,
-  config: AnalyticsStoreData
-): Promise<AnalyticsStoreData> {
-  const url = `${creds.baseUrl}/rest/v1/${SUPABASE_VISITS_TABLE}?select=id,visitor_id,session_id,path,page_label,date_key,hour,device_type,os_family,app_mode,referrer_host,city,is_new_visitor,created_at_ms&order=created_at_ms.desc&limit=${MAX_EVENTS}`;
-  const resp = await fetch(url, {
-    headers: supabaseHeaders(creds.key, { Prefer: 'count=exact' }),
-    signal: AbortSignal.timeout(6000),
-  });
-  if (!resp.ok) {
-    const errText = await resp.text().catch(() => '');
-    throw new Error(`Supabase visits read failed (${resp.status}): ${errText}`);
-  }
-  const rows = (await resp.json()) as SupabaseVisitRow[];
-  const events = Array.isArray(rows)
-    ? rows.map(mapSupabaseVisitRow).filter((x): x is StoredVisitEvent => x !== null)
-    : [];
-
-  let exactCount = events.length;
-  const contentRange = resp.headers.get('content-range');
-  if (contentRange) {
-    const slashIdx = contentRange.lastIndexOf('/');
-    if (slashIdx >= 0) {
-      const parsedCount = Number(contentRange.slice(slashIdx + 1));
-      if (Number.isFinite(parsedCount) && parsedCount >= 0) {
-        exactCount = parsedCount;
-      }
-    }
-  }
-
-  return {
-    ...config,
-    totalHits: Math.max(config.totalHits, exactCount),
-    events,
-  };
-}
-
-async function purgeSupabaseVisits(creds: SupabaseCredentials, resetTotal: boolean): Promise<number> {
-  const delResp = await fetch(
-    `${creds.baseUrl}/rest/v1/${SUPABASE_VISITS_TABLE}?created_at_ms=gte.0`,
-    {
-      method: 'DELETE',
-      headers: supabaseHeaders(creds.key, { Prefer: 'return=minimal' }),
-      signal: AbortSignal.timeout(6000),
-    }
-  );
-  if (!delResp.ok) {
-    const errText = await delResp.text().catch(() => '');
-    throw new Error(`Supabase visits delete failed (${delResp.status}): ${errText}`);
-  }
-  if (resetTotal) {
-    await upsertSupabaseConfig(creds, { total_hits: 0 });
-    return 0;
-  }
-  const cfg = await readSupabaseConfig(creds);
-  return cfg.totalHits;
 }
 
 function normalizeStore(raw: unknown): AnalyticsStoreData {
@@ -483,11 +324,12 @@ function normalizeStore(raw: unknown): AnalyticsStoreData {
 }
 
 async function readStore(includeEvents = true): Promise<AnalyticsStoreData> {
-  const supabase = getSupabaseCredentials();
-  if (supabase) {
-    const config = await readSupabaseConfig(supabase);
-    if (!includeEvents) return config;
-    return readSupabaseDashboard(supabase, config);
+  const { cfg } = getGasConfig();
+  if (cfg) {
+    const res = await callGasWebApp(cfg, includeEvents ? 'readDashboard' : 'readConfig', {
+      limit: MAX_EVENTS,
+    });
+    return mapGasStore(res);
   }
 
   const redis = getRedisCredentials();
@@ -541,14 +383,17 @@ async function writeStore(next: AnalyticsStoreData): Promise<void> {
   };
   memoryStore = trimmed;
 
-  const supabase = getSupabaseCredentials();
-  if (supabase) {
-    await upsertSupabaseConfig(supabase, {
-      total_hits: trimmed.totalHits,
-      exclude_owner_visits: trimmed.excludeOwnerVisits,
-      auth_salt: trimmed.auth?.salt ?? null,
-      auth_hash: trimmed.auth?.hash ?? null,
-      session_secret: trimmed.sessionSecret,
+  const { cfg } = getGasConfig();
+  if (cfg) {
+    await callGasWebApp(cfg, 'writeConfig', {
+      config: {
+        totalHits: trimmed.totalHits,
+        excludeOwnerVisits: trimmed.excludeOwnerVisits,
+        authSalt: trimmed.auth?.salt ?? null,
+        authHash: trimmed.auth?.hash ?? null,
+        sessionSecret: trimmed.sessionSecret ?? null,
+        updatedAtMs: Date.now(),
+      },
     });
     return;
   }
@@ -584,7 +429,7 @@ async function writeStore(next: AnalyticsStoreData): Promise<void> {
 }
 
 function getEnvPasscode(): string {
-  return (process.env.OWNER_PASSCODE ?? '').trim();
+  return cleanEnvVal(process.env.OWNER_PASSCODE);
 }
 
 function hashPasswordScrypt(password: string, saltHex: string): Buffer {
@@ -616,7 +461,7 @@ function verifyPasswordConstantTime(candidate: string, store: AnalyticsStoreData
 }
 
 function getSigningKey(store: AnalyticsStoreData): Buffer {
-  const envSecret = (process.env.OWNER_SESSION_SECRET ?? '').trim();
+  const envSecret = cleanEnvVal(process.env.OWNER_SESSION_SECRET);
   if (envSecret.length >= 16) {
     return crypto.createHash('sha256').update(envSecret).digest();
   }
@@ -752,6 +597,14 @@ function validateHitPayload(raw: Record<string, unknown>): StoredVisitEvent | nu
   };
 }
 
+function cleanGasErrorMessage(err: unknown): string {
+  const raw = err instanceof Error ? err.message : '';
+  if (raw.startsWith('GAS_HTML_RESPONSE:') || raw.startsWith('GAS_INVALID_JSON:')) {
+    return raw.replace(/^GAS_[A-Z_]+:\s*/, '');
+  }
+  return raw || 'Koneksi ke Google Apps Script gagal. Periksa URL Web App (/exec) dan izin akses "Anyone".';
+}
+
 export default async function handler(req: ApiReqLike, res: ApiResLike): Promise<void> {
   try {
     res.setHeader('Cache-Control', 'no-store');
@@ -762,20 +615,22 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
     }
 
     const action = readParam(req.query?.action).trim().toLowerCase();
-    const supabase = getSupabaseCredentials();
+    const { cfg: gasCfg, issue: gasIssue, hasGasUrl } = getGasConfig();
     const storageMode = getStorageMode();
-    const supabaseKeyIssue = supabase ? getSupabaseKeyIssue(supabase.key) : null;
+    const envDiagnostics = {
+      hasGasUrl,
+      gasUrlValid: !hasGasUrl || (gasCfg !== null && !gasIssue),
+    };
+    const envPass = getEnvPasscode();
+    const usingEnvPasscode = envPass.length > 0;
 
-    const envDiagnostics = getEnvDiagnostics();
-
-    if (supabaseKeyIssue) {
-      const hasEnvPass = getEnvPasscode().length > 0;
+    if (gasIssue) {
       if (method === 'GET' && action === 'status') {
         res.status(200).json({
-          configured: hasEnvPass,
-          usingEnvPasscode: hasEnvPass,
+          configured: usingEnvPasscode,
+          usingEnvPasscode,
           storageMode,
-          configError: supabaseKeyIssue,
+          configError: gasIssue,
           envDiagnostics,
         });
         return;
@@ -784,15 +639,33 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
         res.status(202).json({ ok: false, skipped: true });
         return;
       }
-      res.status(400).json({ error: supabaseKeyIssue });
+      res.status(400).json({ error: gasIssue });
       return;
     }
 
-    const includeEventsOnRead = action === 'dashboard' || !supabase;
-    const store = await readStore(includeEventsOnRead);
+    const includeEventsOnRead = action === 'dashboard' || !gasCfg;
 
-    const envPass = getEnvPasscode();
-    const usingEnvPasscode = envPass.length > 0;
+    let store: AnalyticsStoreData;
+    try {
+      store = await readStore(includeEventsOnRead);
+    } catch (readErr) {
+      if (gasCfg && method === 'GET' && action === 'status') {
+        res.status(200).json({
+          configured: usingEnvPasscode,
+          usingEnvPasscode,
+          storageMode,
+          configError: cleanGasErrorMessage(readErr),
+          envDiagnostics,
+        });
+        return;
+      }
+      if (gasCfg && method === 'POST' && action === 'hit') {
+        res.status(202).json({ ok: false, skipped: true });
+        return;
+      }
+      throw readErr;
+    }
+
     const configured = usingEnvPasscode || store.auth !== null;
 
     // 1. Public silent visitor hit intake (write-only)
@@ -803,16 +676,12 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
         res.status(400).json({ ok: false, error: 'Payload kunjungan tidak valid.' });
         return;
       }
-      if (supabase) {
+      if (gasCfg) {
         try {
-          await recordSupabaseHit(supabase, ev, store);
-        } catch (supaErr) {
-          const msg = supaErr instanceof Error ? supaErr.message : '';
-          if (msg.includes('42501') || msg.includes('row-level security') || msg.includes('(401)') || msg.includes('(403)')) {
-            res.status(202).json({ ok: false, skipped: true });
-            return;
-          }
-          throw supaErr;
+          await callGasWebApp(gasCfg, 'recordHit', { event: ev });
+        } catch {
+          res.status(202).json({ ok: false, skipped: true });
+          return;
         }
       } else {
         const nextStore: AnalyticsStoreData = {
@@ -969,9 +838,15 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
     if (method === 'POST' && action === 'purge') {
       const body = await readBodyObject(req);
       const resetTotal = body.resetTotal === true;
-      if (supabase) {
-        const remainingTotal = await purgeSupabaseVisits(supabase, resetTotal);
-        res.status(200).json({ ok: true, totalHits: remainingTotal });
+      if (gasCfg) {
+        const resGas = await callGasWebApp(gasCfg, 'purgeVisits', { resetTotal });
+        const nextTotal =
+          typeof resGas.totalHits === 'number'
+            ? resGas.totalHits
+            : resetTotal
+              ? 0
+              : store.totalHits;
+        res.status(200).json({ ok: true, totalHits: nextTotal });
         return;
       }
       const nextStore: AnalyticsStoreData = {
@@ -986,20 +861,10 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
 
     res.status(400).json({ error: 'Aksi tidak dikenali.' });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : '';
-    if (msg.includes('42501') || msg.includes('row-level security')) {
-      res.status(400).json({
-        error:
-          'Akses Supabase ditolak kebijakan RLS (42501). Pastikan SUPABASE_SERVICE_ROLE_KEY diisi Secret Key (sb_secret_...) atau service_role key, bukan kunci anon/publishable.',
-      });
-      return;
-    }
     console.error('Owner analytics error:', err);
+    const { cfg } = getGasConfig();
     res.status(500).json({
-      error:
-        getSupabaseCredentials() !== null
-          ? 'Koneksi Supabase gagal. Pastikan tabel analytics sudah dibuat dan key Supabase valid.'
-          : 'Terjadi gangguan pada server analisa.',
+      error: cfg ? cleanGasErrorMessage(err) : 'Terjadi gangguan pada server analisa.',
     });
   }
 }

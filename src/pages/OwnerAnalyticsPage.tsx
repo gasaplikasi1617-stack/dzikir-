@@ -587,8 +587,8 @@ function OwnerAnalyticsInner() {
           <span aria-hidden="true">·</span>
           <span>
             Storage:{' '}
-            {storageMode === 'supabase'
-              ? 'Supabase Permanen'
+            {storageMode === 'apps-script'
+              ? 'Google Sheets Permanen'
               : storageMode === 'redis'
                 ? 'Redis KV Permanen'
                 : storageMode === 'vercel-tmp'
@@ -607,29 +607,17 @@ function OwnerAnalyticsInner() {
       {storageMode === 'vercel-tmp' && (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-900">
           <b>Info Penyimpanan Vercel:</b>{' '}
-          {envDiagnostics?.hasSupabaseUrl && !envDiagnostics?.hasSupabaseKey ? (
+          {envDiagnostics?.hasGasUrl && !envDiagnostics?.gasUrlValid ? (
             <>
-              <code>SUPABASE_URL</code> sudah terbaca, tetapi <code>SUPABASE_SERVICE_ROLE_KEY</code>{' '}
-              belum terbaca di Vercel. Tambahkan di Vercel Environment Variables lalu klik{' '}
+              Format <code>GAS_WEBAPP_URL</code> tidak valid (harus URL{' '}
+              <code>https://script.google.com/macros/s/.../exec</code> tanpa tanda kutip), lalu klik{' '}
               <b>Redeploy</b>.
-            </>
-          ) : !envDiagnostics?.hasSupabaseUrl && envDiagnostics?.hasSupabaseKey ? (
-            <>
-              <code>SUPABASE_SERVICE_ROLE_KEY</code> sudah terbaca, tetapi <code>SUPABASE_URL</code>{' '}
-              belum terbaca di Vercel. Tambahkan di Vercel Environment Variables lalu klik{' '}
-              <b>Redeploy</b>.
-            </>
-          ) : envDiagnostics?.hasSupabaseUrl && !envDiagnostics?.supabaseUrlValid ? (
-            <>
-              Format <code>SUPABASE_URL</code> di Vercel tidak valid (pastikan diawali{' '}
-              <code>https://</code> dan tanpa tanda kutip), lalu klik <b>Redeploy</b>.
             </>
           ) : (
             <>
-              Vercel belum mendeteksi variabel <code>SUPABASE_URL</code> dan{' '}
-              <code>SUPABASE_SERVICE_ROLE_KEY</code> pada deployment ini. Pastikan keduanya
-              ditambahkan di <b>Vercel → Settings → Environment Variables</b> (centang Production),
-              lalu klik <b>Deployments → Redeploy</b>.
+              Vercel belum mendeteksi <code>GAS_WEBAPP_URL</code> pada deployment ini. Tambahkan URL
+              Web App Google Apps Script di <b>Vercel → Settings → Environment Variables</b>{' '}
+              (centang Production), lalu klik <b>Deployments → Redeploy</b>.
             </>
           )}
         </div>
