@@ -1,0 +1,141 @@
+{
+  "entities": {
+    "VisitEvent": {
+      "title": "VisitEvent",
+      "description": "Immutable anonymous page visit hit recorded silently in the background for owner-only visitor analytics.",
+      "type": "object",
+      "properties": {
+        "visitorId": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^\\/[a-zA-Z0-9_\\-/]*$"
+        },
+        "pageLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "dateKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "hour": {
+          "type": "integer"
+        },
+        "deviceType": {
+          "type": "string",
+          "enum": ["mobile", "tablet", "desktop"]
+        },
+        "osFamily": {
+          "type": "string",
+          "enum": ["Android", "iOS", "Windows", "macOS", "Linux", "Lainnya"]
+        },
+        "appMode": {
+          "type": "string",
+          "enum": ["pwa", "browser"]
+        },
+        "referrerHost": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "city": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "isNewVisitor": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "visitorId",
+        "sessionId",
+        "path",
+        "pageLabel",
+        "dateKey",
+        "hour",
+        "deviceType",
+        "osFamily",
+        "appMode",
+        "referrerHost",
+        "city",
+        "isNewVisitor",
+        "createdAt"
+      ]
+    },
+    "OwnerConfig": {
+      "title": "OwnerConfig",
+      "description": "Owner-only analytics preferences (e.g., whether to exclude owner visits from the hidden counter).",
+      "type": "object",
+      "properties": {
+        "ownerEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 120
+        },
+        "excludeOwnerVisits": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerEmail", "excludeOwnerVisits", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Verified owner/admin UID record for Firestore RBAC.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/visit_events/{eventId}": {
+      "schema": { "$ref": "#/entities/VisitEvent" },
+      "description": "Write-once visitor hit log; readable, listable, and deletable exclusively by the verified Owner."
+    },
+    "/owner_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/OwnerConfig" },
+      "description": "Owner-only analytics configuration document."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Owner UID registry readable and writable only by the bootstrapped Owner."
+    }
+  }
+}

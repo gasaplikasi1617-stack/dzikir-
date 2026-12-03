@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { MisykatIcon } from '../components/Icons';
+import { useOwnerAuth } from '../components/OwnerAuthProvider';
 import { PageShell } from '../components/PageShell';
 import { PWAInstallSheet } from '../components/PWAInstallSheet';
 import { DZIKIR_PAGI, DZIKIR_PETANG, type DzikirItem } from '../data/dzikirData';
@@ -20,6 +21,7 @@ import { useSheetDrag } from '../utils/sheetDrag';
 
 export function DzikirMenuPage() {
   const navigate = useNavigate();
+  const { isOwner } = useOwnerAuth();
   const [installOpen, setInstallOpen] = useState(false);
   const [targetConfigOpen, setTargetConfigOpen] = useState(false);
   const [overrideCount, setOverrideCount] = useState(() => getCustomTargetsOverrideCount());
@@ -192,6 +194,23 @@ export function DzikirMenuPage() {
           </span>
           <i className="ri-arrow-right-s-line text-gray-400" style={{ fontSize: 22 }} />
         </button>
+
+        <div className="flex items-center justify-between px-1 pt-2 text-[11px] text-gray-400">
+          <span>Pengingat Dzikir · RBQ PIS ROUDHOH</span>
+          <button
+            type="button"
+            onClick={() => navigate('/owner')}
+            className="flex min-h-[44px] items-center gap-1 px-2 font-semibold text-gray-500 transition-colors hover:text-gray-800"
+          >
+            <i
+              className={isOwner ? 'ri-bar-chart-box-line' : 'ri-lock-2-line'}
+              style={{ fontSize: 13 }}
+            />
+            <span className="whitespace-nowrap">
+              {isOwner ? 'Analisa Owner' : 'Owner'}
+            </span>
+          </button>
+        </div>
       </div>
 
       <PWAInstallSheet open={installOpen} onClose={() => setInstallOpen(false)} />

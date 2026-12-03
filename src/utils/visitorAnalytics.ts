@@ -1,0 +1,233 @@
+import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { auth, db, isOwnerUser } from '../lib/firebase';
+import { formatShortCityName, getStoredLocation } from './prayerAndHijri';
+
+const VISITOR_ID_KEY = 'dz_anon_vid_v1';
+const SESSION_ID_KEY = 'dz_anon_sid_v1';
+const LAST_HITS_SESSION_KEY = 'dz_recent_hits_v1';
+const EXCLUDE_OWNER_LOCAL_KEY = 'dz_exclude_owner_hits_v1';
+
+const ROUTE_DEDUP_MS = 45_000;
+
+export type DeviceType = 'mobile' | 'tablet' | 'desktop';
+export type OsFamily = 'Android' | 'iOS' | 'Windows' | 'macOS' | 'Linux' | 'Lainnya';
+export type AppMode = 'pwa' | 'browser';
+
+export interface VisitEventInput {
+  visitorId: string;
+  sessionId: string;
+  path: string;
+  pageLabel: string;
+  dateKey: string;
+  hour: number;
+  deviceType: DeviceType;
+  osFamily: OsFamily;
+  appMode: AppMode;
+  referrerHost: string;
+  city: string;
+  isNewVisitor: boolean;
+}
+
+function randomId(prefix: string): string {
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return `${prefix}_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`;
+    }
+  } catch {
+    // ignore
+  }
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+}
+
+function getOrCreateVisitorId(): { visitorId: string; isNewVisitor: boolean } {
+  try {
+    const existing = localStorage.getItem(VISITOR_ID_KEY);
+    if (existing && /^[a-zA-Z0-9_-]{8,64}$/.test(existing)) {
+      return { visitorId: existing, isNewVisitor: false };
+    }
+    const created = randomId('v');
+    localStorage.setItem(VISITOR_ID_KEY, created);
+    return { visitorId: created, isNewVisitor: true };
+  } catch {
+    return { visitorId: randomId('v'), isNewVisitor: false };
+  }
+}
+
+function getOrCreateSessionId(): string {
+  try {
+    const existing = sessionStorage.getItem(SESSION_ID_KEY);
+    if (existing && /^[a-zA-Z0-9_-]{8,64}$/.test(existing)) {
+      return existing;
+    }
+    const created = randomId('s');
+    sessionStorage.setItem(SESSION_ID_KEY, created);
+    return created;
+  } catch {
+    return randomId('s');
+  }
+}
+
+function getLocalDateKey(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function detectDeviceType(): DeviceType {
+  if (typeof navigator === 'undefined') return 'mobile';
+  const ua = navigator.userAgent.toLowerCase();
+  if (/ipad|tablet|(android(?!.*mobile))/.test(ua)) return 'tablet';
+  if (/mobi|android|iphone|ipod/.test(ua)) return 'mobile';
+  return 'desktop';
+}
+
+function detectOsFamily(): OsFamily {
+  if (typeof navigator === 'undefined') return 'Lainnya';
+  const ua = navigator.userAgent;
+  if (/Android/i.test(ua)) return 'Android';
+  if (/iPhone|iPad|iPod/i.test(ua)) return 'iOS';
+  if (/Windows/i.test(ua)) return 'Windows';
+  if (/Macintosh|Mac OS X/i.test(ua)) return 'macOS';
+  if (/Linux/i.test(ua)) return 'Linux';
+  return 'Lainnya';
+}
+
+function detectAppMode(): AppMode {
+  if (typeof window === 'undefined') return 'browser';
+  const standaloneMedia = window.matchMedia?.('(display-mode: standalone)').matches;
+  const iosStandalone =
+    (window.navigator as unknown as { standalone?: boolean }).standalone === true;
+  return standaloneMedia || iosStandalone ? 'pwa' : 'browser';
+}
+
+function detectReferrerHost(): string {
+  if (typeof document === 'undefined' || !document.referrer) return 'direct';
+  try {
+    const refUrl = new URL(document.referrer);
+    if (refUrl.host === window.location.host) return 'internal';
+    return (refUrl.hostname || 'direct').slice(0, 80);
+  } catch {
+    return 'direct';
+  }
+}
+
+function readSavedCityLabel(): string {
+  try {
+    const loc = getStoredLocation();
+    return formatShortCityName(loc).trim().slice(0, 64);
+  } catch {
+    return '';
+  }
+}
+
+export function sanitizePath(rawPath: string): string {
+  const cleaned = rawPath.split('?')[0].split('#')[0].replace(/[^a-zA-Z0-9_\-/]/g, '');
+  if (!cleaned.startsWith('/')) return `/${cleaned}`.slice(0, 120);
+  return (cleaned || '/').slice(0, 120);
+}
+
+export function resolvePageLabel(pathname: string): string {
+  const clean = sanitizePath(pathname);
+  if (clean === '/' || clean === '/tracker/dzikir' || clean === '/app/tracker/dzikir') {
+    return 'Beranda Tracker';
+  }
+  if (clean === '/kalender') return 'Kalender & Puasa';
+  if (clean === '/dzikir') return 'Menu Utama';
+  if (clean === '/dzikir/pagi') return 'Dzikir Pagi';
+  if (clean === '/dzikir/petang') return 'Dzikir Petang';
+  if (clean === '/dzikir/pagi/video') return 'Video Dzikir Pagi';
+  if (clean === '/dzikir/petang/video') return 'Video Dzikir Petang';
+  if (clean === '/alquran') return 'Daftar Al-Qur’an';
+  if (clean.startsWith('/alquran/')) return 'Baca Al-Qur’an';
+  if (clean === '/jadwal-sholat') return 'Jadwal Sholat';
+  if (clean === '/kiblat') return 'Arah Kiblat';
+  if (clean === '/masjid-terdekat') return 'Masjid Terdekat';
+  if (clean === '/tasbih') return 'Tasbih Digital';
+  return clean.slice(0, 64) || 'Halaman Lain';
+}
+
+export function getCachedExcludeOwnerVisits(): boolean {
+  try {
+    const val = localStorage.getItem(EXCLUDE_OWNER_LOCAL_KEY);
+    return val === null ? true : val === '1';
+  } catch {
+    return true;
+  }
+}
+
+export function setCachedExcludeOwnerVisits(exclude: boolean): void {
+  try {
+    localStorage.setItem(EXCLUDE_OWNER_LOCAL_KEY, exclude ? '1' : '0');
+  } catch {
+    // ignore
+  }
+}
+
+function shouldDeduplicateHit(path: string): boolean {
+  try {
+    const raw = sessionStorage.getItem(LAST_HITS_SESSION_KEY);
+    const map = raw ? (JSON.parse(raw) as Record<string, number>) : {};
+    const now = Date.now();
+    const lastTs = map[path] ?? 0;
+    if (now - lastTs < ROUTE_DEDUP_MS) {
+      return true;
+    }
+    map[path] = now;
+    // Keep map compact
+    const entries = Object.entries(map).filter(([, ts]) => now - ts < 600_000);
+    sessionStorage.setItem(LAST_HITS_SESSION_KEY, JSON.stringify(Object.fromEntries(entries)));
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Records a silent background page visit to Firestore (write-only for public visitors).
+ * Never displays any public counter UI and safely skips owner routes or excluded owner sessions.
+ */
+export async function trackPageVisit(rawPathname: string): Promise<void> {
+  if (typeof window === 'undefined') return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
+  const cleanPath = sanitizePath(rawPathname);
+  if (cleanPath.startsWith('/owner') || cleanPath.startsWith('/analisa-pengunjung')) {
+    return;
+  }
+
+  if (isOwnerUser(auth.currentUser) && getCachedExcludeOwnerVisits()) {
+    return;
+  }
+
+  if (shouldDeduplicateHit(cleanPath)) {
+    return;
+  }
+
+  const now = new Date();
+  const { visitorId, isNewVisitor } = getOrCreateVisitorId();
+  const sessionId = getOrCreateSessionId();
+  const eventId = randomId('hit');
+
+  const payload: VisitEventInput & { createdAt: ReturnType<typeof serverTimestamp> } = {
+    visitorId,
+    sessionId,
+    path: cleanPath,
+    pageLabel: resolvePageLabel(cleanPath),
+    dateKey: getLocalDateKey(now),
+    hour: now.getHours(),
+    deviceType: detectDeviceType(),
+    osFamily: detectOsFamily(),
+    appMode: detectAppMode(),
+    referrerHost: detectReferrerHost(),
+    city: readSavedCityLabel(),
+    isNewVisitor,
+    createdAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(doc(db, 'visit_events', eventId), payload);
+  } catch {
+    // Silent background telemetry should never interrupt the visitor experience
+  }
+}
