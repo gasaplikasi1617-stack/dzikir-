@@ -60,6 +60,9 @@ export default defineConfig(({ command }) => {
           ],
         },
         workbox: {
+          cleanupOutdatedCaches: true,
+          skipWaiting: true,
+          clientsClaim: true,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           navigateFallback: isBuild ? 'index.html' : null,
           navigateFallbackDenylist: [/^\/api\//],

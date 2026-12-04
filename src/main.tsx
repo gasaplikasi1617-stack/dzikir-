@@ -63,8 +63,33 @@ createRoot(document.getElementById('root')!).render(
 );
 
 try {
+  const hadController =
+    typeof navigator !== 'undefined' &&
+    'serviceWorker' in navigator &&
+    Boolean(navigator.serviceWorker.controller);
+
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController) return;
+      try {
+        if (sessionStorage.getItem('sw_auto_reloaded') === '1') return;
+        sessionStorage.setItem('sw_auto_reloaded', '1');
+      } catch {
+        // ignore
+      }
+      window.location.reload();
+    });
+  }
+
   registerSW({
     immediate: true,
+    onRegisteredSW(_swUrl, registration) {
+      if (!registration) return;
+      void registration.update();
+      window.addEventListener('focus', () => {
+        void registration.update();
+      });
+    },
     onRegisterError(err) {
       console.warn('SW registration skipped:', err);
     },
