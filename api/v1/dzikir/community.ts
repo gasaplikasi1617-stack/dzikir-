@@ -19,7 +19,8 @@ const DZIKIR_PAGI_PATHS = new Set(['/dzikir/pagi', '/dzikir/pagi/video']);
 const DZIKIR_PETANG_PATHS = new Set(['/dzikir/petang', '/dzikir/petang/video']);
 const PAGI_DONE_PATH = `${DZIKIR_INTERNAL_PREFIX}pagi-done`;
 const PETANG_DONE_PATH = `${DZIKIR_INTERNAL_PREFIX}petang-done`;
-const ACTIVE_WINDOW_MS = 120_000;
+const ACTIVE_WINDOW_MS = 180_000;
+const MIN_READ_COMPLETE_SEC = 20;
 
 export interface CommunityStatsPayload {
   pagiDone: number;
@@ -46,8 +47,10 @@ function computeCommunityStats(
   targetDateKey: string,
   nowMs = Date.now()
 ): CommunityStatsPayload {
-  const pagiDoneSet = new Set<string>();
-  const petangDoneSet = new Set<string>();
+  const explicitPagiDoneSet = new Set<string>();
+  const explicitPetangDoneSet = new Set<string>();
+  const readPagiSet = new Set<string>();
+  const readPetangSet = new Set<string>();
   const latestRealByVisitor = new Map<string, StoredVisitEvent>();
 
   for (const ev of events) {
@@ -55,12 +58,17 @@ function computeCommunityStats(
     const evDateKey = /^\d{4}-\d{2}-\d{2}$/.test(ev.dateKey)
       ? ev.dateKey
       : getJakartaDateKey(new Date(ev.createdAtMs || nowMs));
+    const durSec = Math.max(0, Number(ev.durationSec ?? 0) || 0);
 
     if (evDateKey === targetDateKey) {
       if (ev.path === PAGI_DONE_PATH) {
-        pagiDoneSet.add(ev.visitorId);
+        explicitPagiDoneSet.add(ev.visitorId);
       } else if (ev.path === PETANG_DONE_PATH) {
-        petangDoneSet.add(ev.visitorId);
+        explicitPetangDoneSet.add(ev.visitorId);
+      } else if (DZIKIR_PAGI_PATHS.has(ev.path) && durSec >= MIN_READ_COMPLETE_SEC) {
+        readPagiSet.add(ev.visitorId);
+      } else if (DZIKIR_PETANG_PATHS.has(ev.path) && durSec >= MIN_READ_COMPLETE_SEC) {
+        readPetangSet.add(ev.visitorId);
       }
     }
 
@@ -79,12 +87,22 @@ function computeCommunityStats(
     const durationMs = Math.max(0, Number(latestEv.durationSec ?? 0) || 0) * 1000;
     const lastActiveMs = latestEv.createdAtMs + durationMs;
     if (nowMs - lastActiveMs <= ACTIVE_WINDOW_MS && lastActiveMs <= nowMs + 60_000) {
-      if (DZIKIR_PAGI_PATHS.has(latestEv.path) && !pagiDoneSet.has(visitorId)) {
+      if (DZIKIR_PAGI_PATHS.has(latestEv.path) && !explicitPagiDoneSet.has(visitorId)) {
         activePagiSet.add(visitorId);
-      } else if (DZIKIR_PETANG_PATHS.has(latestEv.path) && !petangDoneSet.has(visitorId)) {
+      } else if (DZIKIR_PETANG_PATHS.has(latestEv.path) && !explicitPetangDoneSet.has(visitorId)) {
         activePetangSet.add(visitorId);
       }
     }
+  }
+
+  const pagiDoneSet = new Set(explicitPagiDoneSet);
+  for (const vid of readPagiSet) {
+    if (!activePagiSet.has(vid)) pagiDoneSet.add(vid);
+  }
+
+  const petangDoneSet = new Set(explicitPetangDoneSet);
+  for (const vid of readPetangSet) {
+    if (!activePetangSet.has(vid)) petangDoneSet.add(vid);
   }
 
   return {
