@@ -7,6 +7,8 @@ export interface CommunityStats {
   petangDone: number;
   activePagi: number;
   activePetang: number;
+  quranDone: number;
+  quranActive: number;
 }
 
 const MANIFEST_CACHE_KEY = 'cache:dzikir_audio_manifest';
@@ -92,6 +94,8 @@ function parseCommunityPayload(raw: unknown): CommunityStats | null {
     petangDone: Number(d.petangDone ?? 0),
     activePagi: Number(d.activePagi ?? 0),
     activePetang: Number(d.activePetang ?? 0),
+    quranDone: Number(d.quranDone ?? 0),
+    quranActive: Number(d.quranActive ?? 0),
   };
 }
 
@@ -116,13 +120,15 @@ export function getInitialCommunityStats(
           petangDone: Number(parsed.stats.petangDone ?? 0),
           activePagi: Number(parsed.stats.activePagi ?? 0),
           activePetang: Number(parsed.stats.activePetang ?? 0),
+          quranDone: Number(parsed.stats.quranDone ?? 0),
+          quranActive: Number(parsed.stats.quranActive ?? 0),
         };
       }
     }
   } catch {
     // ignore
   }
-  return { pagiDone: 0, petangDone: 0, activePagi: 0, activePetang: 0 };
+  return { pagiDone: 0, petangDone: 0, activePagi: 0, activePetang: 0, quranDone: 0, quranActive: 0 };
 }
 
 export async function fetchCommunityStats(
@@ -158,7 +164,7 @@ export function subscribeCommunityStats(fn: (stats: CommunityStats) => void): ()
 }
 
 export async function reportDzikirCompletion(
-  kind: 'pagi' | 'petang',
+  kind: 'pagi' | 'petang' | 'quran',
   dateKey: string = toDateKey(new Date())
 ): Promise<void> {
   if (typeof window === 'undefined') return;
@@ -167,7 +173,7 @@ export async function reportDzikirCompletion(
   try {
     const raw = localStorage.getItem(COMMUNITY_SYNCED_KEY);
     const parsed = raw
-      ? (JSON.parse(raw) as { dateKey?: string; pagi?: boolean; petang?: boolean })
+      ? (JSON.parse(raw) as { dateKey?: string; pagi?: boolean; petang?: boolean; quran?: boolean })
       : {};
     if (parsed.dateKey === dateKey && parsed[kind] === true) {
       return;
@@ -202,7 +208,12 @@ export async function reportDzikirCompletion(
       try {
         const raw = localStorage.getItem(COMMUNITY_SYNCED_KEY);
         const prev = raw
-          ? (JSON.parse(raw) as { dateKey?: string; pagi?: boolean; petang?: boolean })
+          ? (JSON.parse(raw) as {
+              dateKey?: string;
+              pagi?: boolean;
+              petang?: boolean;
+              quran?: boolean;
+            })
           : {};
         const next =
           prev.dateKey === dateKey

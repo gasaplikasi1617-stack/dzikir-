@@ -1,10 +1,12 @@
 import {
   AlarmClock,
   Bookmark,
+  BookOpen,
   PlayCircle,
   RefreshCw,
   Search,
   Trash2,
+  Users,
   WifiOff,
   X,
   XCircle,
@@ -15,6 +17,13 @@ import { PageShell } from '../components/PageShell';
 import { TrackerFab } from '../components/TrackerFab';
 import { GOLD, NAVY } from '../data/dzikirMeta';
 import { showToast } from '../utils/dzikirStorage';
+import {
+  fetchCommunityStats,
+  getInitialCommunityStats,
+  subscribeCommunityStats,
+  type CommunityStats,
+} from '../utils/misykatApi';
+import { toDateKey } from '../utils/prayerAndHijri';
 import {
   fetchSurahList,
   JUZ_START_MAP,
@@ -55,6 +64,9 @@ export function QuranPage() {
   );
   const [todayCount, setTodayCount] = useState<number>(() => getTodayTilawahCount());
   const [reminderOpen, setReminderOpen] = useState(false);
+  const [community, setCommunity] = useState<CommunityStats>(() =>
+    getInitialCommunityStats(toDateKey(new Date()))
+  );
 
   useEffect(() => {
     return subscribeQuranState(() => {
@@ -63,6 +75,40 @@ export function QuranPage() {
       setReminder(getQuranReminderSettings());
       setTodayCount(getTodayTilawahCount());
     });
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const syncCommunity = () => {
+      const key = toDateKey(new Date());
+      void fetchCommunityStats(key).then((stats) => {
+        if (!cancelled && stats) setCommunity(stats);
+      });
+    };
+
+    syncCommunity();
+    const unsub = subscribeCommunityStats((stats) => {
+      if (!cancelled) setCommunity(stats);
+    });
+
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') syncCommunity();
+    };
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') syncCommunity();
+    }, 15_000);
+
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+
+    return () => {
+      cancelled = true;
+      unsub();
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+    };
   }, []);
 
   useEffect(() => {
@@ -212,6 +258,81 @@ export function QuranPage() {
               />
             </div>
           </div>
+        </div>
+
+        {/* Komunitas Tilawah Hari Ini */}
+        <div className="mt-3 rounded-2xl border border-slate-200/80 bg-white px-3.5 py-3 shadow-sm">
+          <div className="flex items-center justify-between gap-2">
+            <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+              <Users size={12} strokeWidth={1.75} style={{ color: NAVY }} />
+              Seluruh pengguna hari ini
+            </p>
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#16A34A]">
+              {community.quranActive > 0 && (
+                <span
+                  className="h-2 w-2 animate-pulse rounded-full"
+                  style={{ backgroundColor: '#22C55E' }}
+                />
+              )}
+              berlangsung
+            </span>
+          </div>
+
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <div
+              className="rounded-xl px-3 py-2"
+              style={{ backgroundColor: '#EEF3F9', color: NAVY }}
+            >
+              <p className="flex items-center gap-1.5 text-lg font-black leading-tight tabular-nums">
+                {community.quranActive > 0 && (
+                  <span
+                    className="h-2 w-2 animate-pulse rounded-full"
+                    style={{ backgroundColor: '#22C55E' }}
+                  />
+                )}
+                {community.quranActive.toLocaleString('id-ID')}
+              </p>
+              <p className="text-[11px] font-medium text-slate-600">sedang membaca</p>
+            </div>
+
+            <div
+              className="rounded-xl px-3 py-2"
+              style={{ backgroundColor: '#F7F8FA', color: NAVY }}
+            >
+              <p className="text-lg font-black leading-tight tabular-nums">
+                {community.quranDone.toLocaleString('id-ID')}
+              </p>
+              <p className="text-[11px] font-medium text-slate-600">sudah membaca</p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              navigator.vibrate?.(8);
+              navigate(
+                lastRead ? `/alquran/${lastRead.surahNumber}?ayat=${lastRead.ayatNumber}` : '/alquran/1'
+              );
+            }}
+            className="mt-2.5 flex min-h-[44px] w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-left transition-transform active:scale-[0.99]"
+            style={{
+              backgroundColor: `${GOLD}20`,
+              border: `1px solid ${GOLD}55`,
+            }}
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              <BookOpen size={16} strokeWidth={1.75} style={{ color: NAVY }} className="shrink-0" />
+              <span className="text-xs font-bold leading-snug" style={{ color: NAVY }}>
+                Sekarang giliran Anda membaca Al-Qur’an
+              </span>
+            </span>
+            <span
+              className="shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-bold text-slate-900"
+              style={{ backgroundColor: GOLD }}
+            >
+              {lastRead ? 'Lanjut' : 'Mulai'}
+            </span>
+          </button>
         </div>
 
         {/* Pilihan Surah Populer */}

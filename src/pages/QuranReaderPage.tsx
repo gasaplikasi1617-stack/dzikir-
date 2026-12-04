@@ -42,6 +42,8 @@ import {
   type SurahDetail,
   type TafsirItem,
 } from '../utils/quranApi';
+import { reportDzikirCompletion } from '../utils/misykatApi';
+import { toDateKey } from '../utils/prayerAndHijri';
 import {
   getBookmarks,
   getLastRead,
@@ -293,6 +295,46 @@ export function QuranReaderPage() {
       stopHafalanAudio();
     };
   }, [stopFollowAudio, stopHafalanAudio]);
+
+  // Track active visible reading time (min. 2 menit / 120 detik) -> lapor komunitas
+  useEffect(() => {
+    const MIN_READ_MS = 120_000;
+    let accumulatedMs = 0;
+    let visibleSince: number | null = document.visibilityState === 'visible' ? Date.now() : null;
+    let reported = false;
+
+    const checkAndReport = () => {
+      if (reported) return;
+      const liveMs = visibleSince !== null ? Date.now() - visibleSince : 0;
+      if (accumulatedMs + liveMs >= MIN_READ_MS) {
+        reported = true;
+        void reportDzikirCompletion('quran', toDateKey(new Date()));
+      }
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        if (visibleSince === null) visibleSince = Date.now();
+      } else if (visibleSince !== null) {
+        accumulatedMs += Date.now() - visibleSince;
+        visibleSince = null;
+      }
+      checkAndReport();
+    };
+
+    const intervalId = window.setInterval(checkAndReport, 5000);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      if (visibleSince !== null) {
+        accumulatedMs += Date.now() - visibleSince;
+        visibleSince = null;
+      }
+      checkAndReport();
+    };
+  }, []);
 
   // Scroll to ?ayat=... once loaded
   useEffect(() => {

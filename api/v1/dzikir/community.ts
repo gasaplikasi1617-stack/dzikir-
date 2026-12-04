@@ -43,6 +43,8 @@ export interface CommunityStatsPayload {
   petangDone: number;
   activePagi: number;
   activePetang: number;
+  quranDone: number;
+  quranActive: number;
 }
 
 const DEFAULT_GAS_WEBAPP_URL =
@@ -57,12 +59,18 @@ const DZIKIR_PAGI_PATHS = new Set(['/dzikir/pagi', '/dzikir/pagi/video']);
 const DZIKIR_PETANG_PATHS = new Set(['/dzikir/petang', '/dzikir/petang/video']);
 const PAGI_DONE_PATH = `${DZIKIR_INTERNAL_PREFIX}pagi-done`;
 const PETANG_DONE_PATH = `${DZIKIR_INTERNAL_PREFIX}petang-done`;
+const QURAN_DONE_PATH = `${DZIKIR_INTERNAL_PREFIX}quran-done`;
 
 const ACTIVE_WINDOW_MS = 180_000;
 const MIN_READ_COMPLETE_SEC = 60;
+const MIN_QURAN_COMPLETE_SEC = 120;
 const COMMUNITY_CACHE_TTL_MS = 5_000;
 const RECENT_DONE_TTL_MS = 30 * 60 * 1000;
 const REDIS_STORE_KEY = 'dzikir_owner_analytics_v1';
+
+function isQuranReaderPath(rawPath: string): boolean {
+  return rawPath.startsWith('/alquran/') && rawPath.length > '/alquran/'.length;
+}
 
 let eventsCache: { fetchedAtMs: number; events: StoredEvent[] } | null = null;
 const recentDoneOverlay = new Map<string, StoredEvent>();
@@ -249,7 +257,7 @@ async function loadEvents(): Promise<StoredEvent[]> {
 }
 
 async function recordDzikirDone(input: {
-  kind: 'pagi' | 'petang';
+  kind: 'pagi' | 'petang' | 'quran';
   dateKey: string;
   visitorId: string;
   sessionId: string;
@@ -257,7 +265,12 @@ async function recordDzikirDone(input: {
   osFamily: OsFamily;
   appMode: AppMode;
 }): Promise<void> {
-  const targetPath = input.kind === 'pagi' ? PAGI_DONE_PATH : PETANG_DONE_PATH;
+  const targetPath =
+    input.kind === 'pagi'
+      ? PAGI_DONE_PATH
+      : input.kind === 'petang'
+        ? PETANG_DONE_PATH
+        : QURAN_DONE_PATH;
   const dedupKey = `${input.dateKey}:${input.kind}:${input.visitorId}`;
 
   if (recordedDzikirDoneKeys.has(dedupKey)) return;
@@ -284,7 +297,12 @@ async function recordDzikirDone(input: {
     visitorId: input.visitorId,
     sessionId: input.sessionId,
     path: targetPath,
-    pageLabel: input.kind === 'pagi' ? 'Selesai Dzikir Pagi' : 'Selesai Dzikir Petang',
+    pageLabel:
+      input.kind === 'pagi'
+        ? 'Selesai Dzikir Pagi'
+        : input.kind === 'petang'
+          ? 'Selesai Dzikir Petang'
+          : 'Selesai Tilawah Al-Qur’an',
     dateKey: input.dateKey,
     hour: now.getHours(),
     deviceType: input.deviceType,
@@ -363,8 +381,10 @@ function computeCommunityStats(
 ): CommunityStatsPayload {
   const explicitPagiDoneSet = new Set<string>();
   const explicitPetangDoneSet = new Set<string>();
+  const explicitQuranDoneSet = new Set<string>();
   const readPagiSet = new Set<string>();
   const readPetangSet = new Set<string>();
+  const quranSecByVisitor = new Map<string, number>();
   const latestRealByVisitor = new Map<string, StoredEvent>();
 
   for (const ev of events) {
@@ -379,10 +399,14 @@ function computeCommunityStats(
         explicitPagiDoneSet.add(ev.visitorId);
       } else if (ev.path === PETANG_DONE_PATH) {
         explicitPetangDoneSet.add(ev.visitorId);
+      } else if (ev.path === QURAN_DONE_PATH) {
+        explicitQuranDoneSet.add(ev.visitorId);
       } else if (DZIKIR_PAGI_PATHS.has(ev.path) && durSec >= MIN_READ_COMPLETE_SEC) {
         readPagiSet.add(ev.visitorId);
       } else if (DZIKIR_PETANG_PATHS.has(ev.path) && durSec >= MIN_READ_COMPLETE_SEC) {
         readPetangSet.add(ev.visitorId);
+      } else if (isQuranReaderPath(ev.path)) {
+        quranSecByVisitor.set(ev.visitorId, (quranSecByVisitor.get(ev.visitorId) ?? 0) + durSec);
       }
     }
 
@@ -394,8 +418,16 @@ function computeCommunityStats(
     }
   }
 
+  const quranDoneSet = new Set<string>(explicitQuranDoneSet);
+  for (const [vid, totalSec] of quranSecByVisitor.entries()) {
+    if (totalSec >= MIN_QURAN_COMPLETE_SEC) {
+      quranDoneSet.add(vid);
+    }
+  }
+
   const activePagiSet = new Set<string>();
   const activePetangSet = new Set<string>();
+  const activeQuranSet = new Set<string>();
 
   for (const [visitorId, latestEv] of latestRealByVisitor.entries()) {
     const durationMs = Math.max(0, Number(latestEv.durationSec ?? 0) || 0) * 1000;
@@ -405,6 +437,8 @@ function computeCommunityStats(
         activePagiSet.add(visitorId);
       } else if (DZIKIR_PETANG_PATHS.has(latestEv.path) && !explicitPetangDoneSet.has(visitorId)) {
         activePetangSet.add(visitorId);
+      } else if (isQuranReaderPath(latestEv.path) && !quranDoneSet.has(visitorId)) {
+        activeQuranSet.add(visitorId);
       }
     }
   }
@@ -424,6 +458,8 @@ function computeCommunityStats(
     petangDone: petangDoneSet.size,
     activePagi: activePagiSet.size,
     activePetang: activePetangSet.size,
+    quranDone: quranDoneSet.size,
+    quranActive: activeQuranSet.size,
   };
 }
 
@@ -439,7 +475,10 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
   if (method === 'POST') {
     try {
       const body = await readBodyObject(req);
-      const kind = body.kind === 'pagi' || body.kind === 'petang' ? body.kind : null;
+      const kind =
+        body.kind === 'pagi' || body.kind === 'petang' || body.kind === 'quran'
+          ? body.kind
+          : null;
       const dateKey = typeof body.dateKey === 'string' ? body.dateKey.trim() : '';
       const visitorId = typeof body.visitorId === 'string' ? body.visitorId.trim() : '';
       const rawSession = typeof body.sessionId === 'string' ? body.sessionId.trim() : '';
@@ -481,7 +520,14 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
     } catch {
       res.status(200).json({
         success: false,
-        data: { pagiDone: 0, petangDone: 0, activePagi: 0, activePetang: 0 },
+        data: {
+          pagiDone: 0,
+          petangDone: 0,
+          activePagi: 0,
+          activePetang: 0,
+          quranDone: 0,
+          quranActive: 0,
+        },
       });
       return;
     }
@@ -500,7 +546,14 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
     } catch {
       res.status(200).json({
         success: true,
-        data: { pagiDone: 0, petangDone: 0, activePagi: 0, activePetang: 0 },
+        data: {
+          pagiDone: 0,
+          petangDone: 0,
+          activePagi: 0,
+          activePetang: 0,
+          quranDone: 0,
+          quranActive: 0,
+        },
       });
     }
     return;

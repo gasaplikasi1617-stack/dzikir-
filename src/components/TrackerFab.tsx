@@ -1,4 +1,4 @@
-import { LayoutGrid, Smartphone, X } from 'lucide-react';
+import { Home, LayoutGrid, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
@@ -14,7 +14,6 @@ import {
   IconSun,
   IconTasbihBead,
 } from './Icons';
-import { PWAInstallSheet } from './PWAInstallSheet';
 
 const QUICK_MENU_ITEMS = [
   { id: 'alquran', label: 'Baca Al-Qur’an', to: '/alquran', Icon: IconQuran },
@@ -32,7 +31,6 @@ export function TrackerFab({ current = 'dzikir' }: { current?: string }) {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [popping, setPopping] = useState(false);
-  const [installOpen, setInstallOpen] = useState(false);
 
   const toggle = () => {
     navigator.vibrate?.(10);
@@ -67,19 +65,19 @@ export function TrackerFab({ current = 'dzikir' }: { current?: string }) {
             onClick={() => {
               navigator.vibrate?.(10);
               setOpen(false);
-              setInstallOpen(true);
+              navigate('/');
             }}
             className="dial-item flex items-center gap-2.5 rounded-full bg-white py-2 pl-4 pr-2 shadow-lg active:scale-95"
             style={{ animationDelay: `${items.length * 55}ms` }}
           >
             <span className="text-xs font-bold" style={{ color: NAVY }}>
-              Instal Aplikasi (Android)
+              Home
             </span>
             <span
               className="flex h-8 w-8 items-center justify-center rounded-full"
               style={{ background: 'linear-gradient(135deg, #2E5580, #1E3A5F)' }}
             >
-              <Smartphone size={16} strokeWidth={1.75} style={{ color: GOLD }} />
+              <Home size={16} strokeWidth={1.75} style={{ color: GOLD }} />
             </span>
           </button>
 
@@ -145,8 +143,6 @@ export function TrackerFab({ current = 'dzikir' }: { current?: string }) {
           />
         )}
       </button>
-
-      <PWAInstallSheet open={installOpen} onClose={() => setInstallOpen(false)} />
     </>
   );
 }
