@@ -48,6 +48,7 @@ import {
 import { getDzikirItems, subscribeDzikirTargets } from '../utils/dzikirTargets';
 import {
   fetchCommunityStats,
+  getInitialCommunityStats,
   subscribeCommunityStats,
   type CommunityStats,
 } from '../utils/misykatApi';
@@ -313,29 +314,34 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
 
   const totalPct = Math.round(((progressForView.pagi + progressForView.petang) / 2) * 100);
 
-  const [community, setCommunity] = useState<CommunityStats | null>(null);
+  const [community, setCommunity] = useState<CommunityStats>(() =>
+    getInitialCommunityStats(toDateKey(new Date()))
+  );
   useEffect(() => {
     if (!isToday) return;
     let active = true;
-    const load = () => {
+    const fetchNow = () => {
+      fetchCommunityStats(toDateKey(new Date())).then((data) => {
+        if (active && data) setCommunity(data);
+      });
+    };
+    const loadIfVisible = () => {
       if (document.visibilityState === 'visible') {
-        fetchCommunityStats(toDateKey(new Date())).then((data) => {
-          if (active && data) setCommunity(data);
-        });
+        fetchNow();
       }
     };
-    load();
-    const timer = window.setInterval(load, 15000);
-    window.addEventListener('focus', load);
-    document.addEventListener('visibilitychange', load);
+    fetchNow();
+    const timer = window.setInterval(loadIfVisible, 15000);
+    window.addEventListener('focus', fetchNow);
+    document.addEventListener('visibilitychange', loadIfVisible);
     const unsubCommunity = subscribeCommunityStats((stats) => {
       if (active) setCommunity(stats);
     });
     return () => {
       active = false;
       window.clearInterval(timer);
-      window.removeEventListener('focus', load);
-      document.removeEventListener('visibilitychange', load);
+      window.removeEventListener('focus', fetchNow);
+      document.removeEventListener('visibilitychange', loadIfVisible);
       unsubCommunity();
     };
   }, [isToday]);

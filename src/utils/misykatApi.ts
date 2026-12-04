@@ -11,6 +11,7 @@ export interface CommunityStats {
 
 const MANIFEST_CACHE_KEY = 'cache:dzikir_audio_manifest';
 const MANIFEST_TTL_MS = 216e5; // 6 hours
+const COMMUNITY_CACHE_KEY = 'cache:dzikir_community_v1';
 const COMMUNITY_SYNCED_KEY = 'dzikir_community_synced_v1';
 const COMMUNITY_EVENT_NAME = 'dzikir:community-updated';
 
@@ -94,6 +95,36 @@ function parseCommunityPayload(raw: unknown): CommunityStats | null {
   };
 }
 
+function saveCachedCommunityStats(dateKey: string, stats: CommunityStats): void {
+  try {
+    localStorage.setItem(COMMUNITY_CACHE_KEY, JSON.stringify({ dateKey, stats }));
+  } catch {
+    // ignore
+  }
+}
+
+export function getInitialCommunityStats(
+  dateKey: string = toDateKey(new Date())
+): CommunityStats {
+  try {
+    const raw = localStorage.getItem(COMMUNITY_CACHE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as { dateKey?: string; stats?: CommunityStats };
+      if (parsed?.dateKey === dateKey && parsed.stats) {
+        return {
+          pagiDone: Number(parsed.stats.pagiDone ?? 0),
+          petangDone: Number(parsed.stats.petangDone ?? 0),
+          activePagi: Number(parsed.stats.activePagi ?? 0),
+          activePetang: Number(parsed.stats.activePetang ?? 0),
+        };
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return { pagiDone: 0, petangDone: 0, activePagi: 0, activePetang: 0 };
+}
+
 export async function fetchCommunityStats(
   dateKey: string = toDateKey(new Date())
 ): Promise<CommunityStats | null> {
@@ -104,7 +135,11 @@ export async function fetchCommunityStats(
     );
     if (!res.ok) return null;
     const json = await res.json();
-    return parseCommunityPayload(json);
+    const stats = parseCommunityPayload(json);
+    if (stats) {
+      saveCachedCommunityStats(dateKey, stats);
+    }
+    return stats;
   } catch {
     return null;
   }
@@ -179,6 +214,7 @@ export async function reportDzikirCompletion(
       }
       const stats = parseCommunityPayload(json);
       if (stats) {
+        saveCachedCommunityStats(dateKey, stats);
         window.dispatchEvent(new CustomEvent(COMMUNITY_EVENT_NAME, { detail: stats }));
       }
     }
