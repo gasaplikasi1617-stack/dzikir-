@@ -1,6 +1,6 @@
 import { INITIAL_YOUTUBE_IDS } from '../data/dzikirData';
 import { toDateKey } from './prayerAndHijri';
-import { getCommunityClientContext } from './visitorAnalytics';
+import { getCommunityClientContext, isExcludedPreviewSession } from './visitorAnalytics';
 
 export interface CommunityStats {
   pagiDone: number;
@@ -169,6 +169,7 @@ export async function reportDzikirCompletion(
 ): Promise<void> {
   if (typeof window === 'undefined') return;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  if (isExcludedPreviewSession()) return;
 
   try {
     const raw = localStorage.getItem(COMMUNITY_SYNCED_KEY);

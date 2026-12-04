@@ -5,6 +5,7 @@ import path from 'node:path';
 interface ApiReqLike {
   method?: string;
   query?: Record<string, unknown>;
+  headers?: Record<string, string | string[] | undefined>;
   body?: unknown;
   on?: (event: string, listener: (chunk: Buffer | string) => void) => void;
 }
@@ -70,6 +71,44 @@ const REDIS_STORE_KEY = 'dzikir_owner_analytics_v1';
 
 function isQuranReaderPath(rawPath: string): boolean {
   return rawPath.startsWith('/alquran/') && rawPath.length > '/alquran/'.length;
+}
+
+function isExcludedSourceHost(rawHost: string, includeLocal: boolean): boolean {
+  const host = rawHost.trim().toLowerCase().split(':')[0] ?? '';
+  if (!host) return false;
+  if (
+    host === 'aistudio.google.com' ||
+    host.endsWith('.aistudio.google.com') ||
+    host === 'makersuite.google.com' ||
+    host === 'vercel.com' ||
+    host.endsWith('.vercel.com') ||
+    host.endsWith('.run.app')
+  ) {
+    return true;
+  }
+  if (includeLocal && (host === 'localhost' || host === '127.0.0.1' || host === '::1')) {
+    return true;
+  }
+  return false;
+}
+
+function extractHeaderHost(rawHeader: string | string[] | undefined): string {
+  const val = Array.isArray(rawHeader) ? (rawHeader[0] ?? '') : (rawHeader ?? '');
+  if (!val) return '';
+  try {
+    return new URL(val).hostname;
+  } catch {
+    return '';
+  }
+}
+
+function isNonProdCommunityWrite(req: ApiReqLike): boolean {
+  if (cleanEnvVal(process.env.VERCEL_ENV) === 'preview') return true;
+  const originHost = extractHeaderHost(req.headers?.origin ?? req.headers?.Origin);
+  if (isExcludedSourceHost(originHost, true)) return true;
+  const refererHost = extractHeaderHost(req.headers?.referer ?? req.headers?.Referer);
+  if (isExcludedSourceHost(refererHost, true)) return true;
+  return false;
 }
 
 let eventsCache: { fetchedAtMs: number; events: StoredEvent[] } | null = null;
@@ -387,8 +426,21 @@ function computeCommunityStats(
   const quranSecByVisitor = new Map<string, number>();
   const latestRealByVisitor = new Map<string, StoredEvent>();
 
+  const excludedSessionIds = new Set<string>();
+  for (const ev of events) {
+    if (ev && ev.sessionId && isExcludedSourceHost(ev.referrerHost || '', true)) {
+      excludedSessionIds.add(ev.sessionId);
+    }
+  }
+
   for (const ev of events) {
     if (!ev || !ev.visitorId) continue;
+    if (
+      isExcludedSourceHost(ev.referrerHost || '', true) ||
+      (ev.sessionId && excludedSessionIds.has(ev.sessionId))
+    ) {
+      continue;
+    }
     const evDateKey = /^\d{4}-\d{2}-\d{2}$/.test(ev.dateKey)
       ? ev.dateKey
       : getJakartaDateKey(new Date(ev.createdAtMs || nowMs));
@@ -503,15 +555,17 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
         ? (body.appMode as AppMode)
         : 'browser';
 
-      await recordDzikirDone({
-        kind,
-        dateKey,
-        visitorId,
-        sessionId,
-        deviceType,
-        osFamily,
-        appMode,
-      });
+      if (!isNonProdCommunityWrite(req)) {
+        await recordDzikirDone({
+          kind,
+          dateKey,
+          visitorId,
+          sessionId,
+          deviceType,
+          osFamily,
+          appMode,
+        });
+      }
 
       const events = await loadEvents();
       const stats = computeCommunityStats(events, dateKey);

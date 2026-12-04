@@ -6,6 +6,31 @@ export const GOLD = '#E8B930';
 export const GOLD_DARK = '#9B7510';
 export const GREEN = '#16A34A';
 
+export const DZIKIR_THEMES = {
+  pagi: {
+    primary: '#0F4C5C',
+    primaryLight: '#1A6B7C',
+    headerGradient: 'linear-gradient(135deg, #1A6B7C 0%, #0F4C5C 100%)',
+    verseGradient: 'linear-gradient(155deg, #175E6E 0%, #0F4C5C 60%, #0A3440 100%)',
+    heroScrim:
+      'linear-gradient(95deg, rgba(10, 48, 59, 0.92) 0%, rgba(15, 76, 92, 0.66) 54%, rgba(15, 76, 92, 0.12) 100%)',
+    sealGradient: 'linear-gradient(140deg, #1A6B7C, #0F4C5C)',
+    kicker: 'Setelah Subuh – Terbit Matahari',
+    subtitle: 'Awali harimu dengan dzikir, menenangkan hati dan menguatkan iman.',
+  },
+  petang: {
+    primary: '#1A2B4C',
+    primaryLight: '#2A4372',
+    headerGradient: 'linear-gradient(135deg, #2A4372 0%, #1A2B4C 100%)',
+    verseGradient: 'linear-gradient(155deg, #243A64 0%, #1A2B4C 60%, #101C34 100%)',
+    heroScrim:
+      'linear-gradient(95deg, rgba(14, 24, 46, 0.93) 0%, rgba(26, 43, 76, 0.70) 54%, rgba(26, 43, 76, 0.14) 100%)',
+    sealGradient: 'linear-gradient(140deg, #2A4372, #1A2B4C)',
+    kicker: 'Setelah Ashar – Terbenam Matahari',
+    subtitle: 'Akhiri harimu dengan dzikir, menjaga hati dan memohon perlindungan Allah.',
+  },
+} as const;
+
 const A_AYAT_KURSI: KeutamaanInfo = {
   text: 'Siapa membacanya ketika pagi, ia dijaga dari gangguan jin hingga petang; siapa membacanya ketika petang, ia dijaga hingga pagi.',
   source: 'HR. Al-Hakim 2064; dinilai shahih oleh Al-Albani (Shahih At-Targhib 662)',

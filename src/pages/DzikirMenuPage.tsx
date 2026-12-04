@@ -18,7 +18,7 @@ import { useOwnerAuth } from '../components/OwnerAuthProvider';
 import { PageShell } from '../components/PageShell';
 import { PWAInstallSheet } from '../components/PWAInstallSheet';
 import { DZIKIR_PAGI, DZIKIR_PETANG, type DzikirItem } from '../data/dzikirData';
-import { GOLD, NAVY } from '../data/dzikirMeta';
+import { DZIKIR_THEMES, GOLD, NAVY } from '../data/dzikirMeta';
 import { showToast, syncTodayDzikirProgress } from '../utils/dzikirStorage';
 import {
   clampTargetCount,
@@ -48,14 +48,14 @@ export function DzikirMenuPage() {
       desc: `${DZIKIR_PAGI.length} bacaan • setelah Subuh hingga terbit matahari`,
       icon: 'ri-sun-line',
       to: '/dzikir/pagi',
-      gradient: 'linear-gradient(135deg, #FFB300, #FF8F00)',
+      gradient: DZIKIR_THEMES.pagi.headerGradient,
     },
     {
       title: 'Dzikir Petang',
       desc: `${DZIKIR_PETANG.length} bacaan • setelah Ashar hingga terbenam matahari`,
       icon: 'ri-moon-clear-line',
       to: '/dzikir/petang',
-      gradient: 'linear-gradient(135deg, #2E5580, #1E3A5F)',
+      gradient: DZIKIR_THEMES.petang.headerGradient,
     },
     {
       title: 'Tasbih Digital',

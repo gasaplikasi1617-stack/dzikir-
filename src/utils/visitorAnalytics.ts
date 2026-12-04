@@ -4,8 +4,61 @@ const VISITOR_ID_KEY = 'dz_anon_vid_v1';
 const SESSION_ID_KEY = 'dz_anon_sid_v1';
 const LAST_HITS_SESSION_KEY = 'dz_recent_hits_v1';
 const EXCLUDE_OWNER_LOCAL_KEY = 'dz_exclude_owner_hits_v1';
+const EXCLUDED_SOURCE_SESSION_KEY = 'dz_excluded_source_v1';
 
 const ROUTE_DEDUP_MS = 4_000;
+
+function isExcludedHost(rawHost: string, includeLocalAndPreview: boolean): boolean {
+  const host = rawHost.trim().toLowerCase();
+  if (!host) return false;
+  if (
+    host === 'aistudio.google.com' ||
+    host.endsWith('.aistudio.google.com') ||
+    host === 'makersuite.google.com' ||
+    host === 'vercel.com' ||
+    host.endsWith('.vercel.com') ||
+    host.endsWith('.run.app')
+  ) {
+    return true;
+  }
+  if (
+    includeLocalAndPreview &&
+    (host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]')
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export function isExcludedPreviewSession(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    if (sessionStorage.getItem(EXCLUDED_SOURCE_SESSION_KEY) === '1') {
+      return true;
+    }
+  } catch {
+    // ignore storage errors
+  }
+
+  let excluded = isExcludedHost(window.location.hostname || '', true);
+  if (!excluded && typeof document !== 'undefined' && document.referrer) {
+    try {
+      const refHost = new URL(document.referrer).hostname;
+      excluded = isExcludedHost(refHost, true);
+    } catch {
+      // ignore invalid referrer
+    }
+  }
+
+  if (excluded) {
+    try {
+      sessionStorage.setItem(EXCLUDED_SOURCE_SESSION_KEY, '1');
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return excluded;
+}
 
 export type DeviceType = 'mobile' | 'tablet' | 'desktop';
 export type OsFamily = 'Android' | 'iOS' | 'Windows' | 'macOS' | 'Linux' | 'Lainnya';
@@ -309,6 +362,11 @@ export async function trackPageVisit(rawPathname: string, isOwnerSignedIn = fals
 
   const cleanPath = sanitizePath(rawPathname);
   if (cleanPath.startsWith('/owner') || cleanPath.startsWith('/analisa-pengunjung')) {
+    activeVisit = null;
+    return;
+  }
+
+  if (isExcludedPreviewSession()) {
     activeVisit = null;
     return;
   }

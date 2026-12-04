@@ -4,17 +4,20 @@ import {
   Feather,
   Film,
   Flame,
-  ListChecks,
   Loader2,
+  MoonStar,
   Play,
+  Sun,
   Volume2,
   VolumeX,
 } from 'lucide-react';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import pagiBannerImg from '../assets/images/dzikir_pagi_mosque_1796382756885.jpg';
+import petangBannerImg from '../assets/images/dzikir_petang_mosque_1796382757351.jpg';
 import { MisykatIcon } from '../components/Icons';
 import { PageShell } from '../components/PageShell';
-import { DZIKIR_BENEFITS, GOLD, NAVY, getAudioUrl } from '../data/dzikirMeta';
+import { DZIKIR_BENEFITS, DZIKIR_THEMES, GOLD, NAVY, getAudioUrl } from '../data/dzikirMeta';
 import {
   getAudioState,
   pauseAudio,
@@ -115,41 +118,75 @@ function DzikirCover({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [introUrl]);
 
+  const theme = DZIKIR_THEMES[variant];
+
   return (
-    <PageShell title={title} bgClass="bg-gray-50">
+    <PageShell
+      title={title}
+      color={theme.primary}
+      bgClass={isPagi ? 'bg-[#F5F8F9]' : 'bg-[#F4F6FA]'}
+    >
       <div className="flex min-h-full flex-col items-center justify-between px-5 pt-3 text-center">
-        <div className="w-full overflow-hidden rounded-2xl text-white">
+        <div
+          className="relative w-full overflow-hidden rounded-2xl text-left text-white shadow-sm"
+          style={{ backgroundColor: theme.primary }}
+        >
           <img
-            src={isPagi ? '/images/dzikir-pagi-banner.png' : '/images/dzikir-petang-banner.png'}
-            alt={title}
-            className="block h-auto w-full"
+            src={isPagi ? pagiBannerImg : petangBannerImg}
+            alt={`Masjid ${title}`}
+            referrerPolicy="no-referrer"
+            className="absolute inset-0 h-full w-full object-cover object-right"
           />
           <div
-            className="flex items-center justify-center gap-2 p-3"
-            style={{ backgroundColor: NAVY }}
-          >
-            <span
-              className="flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold"
-              style={{ backgroundColor: 'rgba(255,255,255,0.12)' }}
-            >
-              <ListChecks size={14} strokeWidth={1.75} style={{ color: GOLD }} />
-              {items.length} dzikir
-            </span>
-            {streak > 0 && (
-              <span
-                className="flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold"
-                style={{ backgroundColor: GOLD, color: NAVY }}
-              >
-                <Flame size={14} strokeWidth={1.75} />
-                {streak} hari beruntun
-              </span>
-            )}
+            className="absolute inset-0"
+            style={{ background: theme.heroScrim }}
+          />
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                'linear-gradient(180deg, transparent 52%, rgba(8, 22, 36, 0.72) 100%)',
+            }}
+          />
+
+          <div className="relative flex min-h-[196px] flex-col justify-between p-5">
+            <div>
+              <p className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-200">
+                {isPagi ? (
+                  <Sun size={13} strokeWidth={1.75} />
+                ) : (
+                  <MoonStar size={13} strokeWidth={1.75} />
+                )}
+                <span>{theme.kicker}</span>
+              </p>
+              <h2 className="mt-1.5 text-2xl font-extrabold tracking-tight text-white text-balance">
+                {title}
+              </h2>
+              <p className="mt-1.5 max-w-[235px] text-xs leading-relaxed text-white/90">
+                {theme.subtitle}
+              </p>
+            </div>
+
+            <div className="mt-4 flex items-center gap-2 text-[11px] font-semibold text-white/90">
+              <span className="tabular-nums">{items.length} bacaan</span>
+              {streak > 0 && (
+                <>
+                  <span aria-hidden="true" className="text-white/45">
+                    ·
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-amber-300">
+                    <Flame size={13} strokeWidth={1.75} />
+                    {streak} hari beruntun
+                  </span>
+                </>
+              )}
+            </div>
           </div>
         </div>
 
         <div
-          className="relative mt-5 w-full rounded-2xl p-5 text-white"
-          style={{ background: 'linear-gradient(160deg, #24466E, #1E3A5F 60%, #152A46)' }}
+          className="relative mt-4 w-full rounded-2xl p-5 text-white shadow-sm"
+          style={{ background: theme.verseGradient }}
         >
           <button
             type="button"
@@ -295,7 +332,7 @@ function DzikirCover({
               onStart();
             }}
             className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-black shadow-lg transition-transform active:scale-[0.98]"
-            style={{ backgroundColor: GOLD, color: NAVY }}
+            style={{ backgroundColor: GOLD, color: theme.primary }}
           >
             <Play size={17} strokeWidth={1.75} />
             {resumed ? 'Lanjutkan' : 'Mulai'} {title}

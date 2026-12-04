@@ -39,6 +39,8 @@ import {
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
+import pagiSceneImg from '../assets/images/dzikir_pagi_scene_1796382757887.jpg';
+import petangSceneImg from '../assets/images/dzikir_petang_scene_1796382758146.jpg';
 import { AnimatedCheckIcon } from '../components/Icons';
 import { PageShell } from '../components/PageShell';
 import type { DzikirItem } from '../data/dzikirData';
@@ -46,6 +48,7 @@ import {
   ARABIC_FONTS,
   AUDIO_SPEEDS,
   DZIKIR_KEUTAMAAN,
+  DZIKIR_THEMES,
   GOLD,
   NAVY,
   getAudioCountPerPlay,
@@ -157,6 +160,7 @@ export function DzikirReaderPage({
   const navigate = useNavigate();
   const isPagi = title === 'Dzikir Pagi';
   const kind = isPagi ? 'pagi' : 'petang';
+  const theme = DZIKIR_THEMES[kind];
 
   const lastIndexKey = `${title}_last_index`;
   const progressKey = (idx: number) => `${title}_progress_${idx}`;
@@ -905,12 +909,24 @@ export function DzikirReaderPage({
       // ignore
     }
 
-    const sceneImg = isPagi ? '/images/dzikir-pagi-scene.png' : '/images/dzikir-petang-scene.png';
+    const sceneImg = isPagi ? pagiSceneImg : petangSceneImg;
 
     return (
       <div className="flex h-full flex-col overflow-y-auto bg-white text-center">
-        <div className="home-enter relative w-full shrink-0">
-          <img src={sceneImg} alt="" className="h-48 w-full object-cover" />
+        <div className="home-enter relative w-full shrink-0" style={{ backgroundColor: theme.primary }}>
+          <img
+            src={sceneImg}
+            alt={`Masjid ${title}`}
+            referrerPolicy="no-referrer"
+            className="h-48 w-full object-cover"
+          />
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background:
+                'linear-gradient(180deg, rgba(10,20,35,0.36) 0%, transparent 45%, rgba(10,20,35,0.32) 100%)',
+            }}
+          />
           <div
             className="absolute left-3"
             style={{ top: 'calc(env(safe-area-inset-top, 0px) + 10px)' }}
@@ -919,8 +935,8 @@ export function DzikirReaderPage({
               type="button"
               aria-label="Kembali"
               onClick={() => navigate(-1)}
-              className="flex h-9 w-9 items-center justify-center rounded-full text-white"
-              style={{ backgroundColor: 'rgba(17,24,39,0.35)', backdropFilter: 'blur(2px)' }}
+              className="flex h-10 w-10 items-center justify-center rounded-full text-white"
+              style={{ backgroundColor: 'rgba(17,24,39,0.38)', backdropFilter: 'blur(4px)' }}
             >
               <ArrowLeft size={19} strokeWidth={1.75} />
             </button>
@@ -938,7 +954,7 @@ export function DzikirReaderPage({
               <span
                 className="absolute inset-3 flex items-center justify-center rounded-full"
                 style={{
-                  background: 'linear-gradient(140deg, #2E5580, #1E3A5F)',
+                  background: theme.sealGradient,
                   boxShadow: '0 10px 20px rgba(30,58,95,0.30)',
                 }}
               >
@@ -1124,6 +1140,7 @@ export function DzikirReaderPage({
   return (
     <PageShell
       title={title}
+      color={theme.primary}
       bgClass="bg-white"
       onBack={handleBack}
       actions={
@@ -1420,7 +1437,7 @@ export function DzikirReaderPage({
             style={{
               background: isCurrentDone
                 ? 'linear-gradient(135deg, #C99B12, #9B7510)'
-                : `linear-gradient(135deg, #2E5580, ${NAVY})`,
+                : theme.headerGradient,
             }}
           >
             <span
@@ -2022,7 +2039,7 @@ export function DzikirReaderPage({
                 type="button"
                 onClick={() => setShowExitConfirm(false)}
                 className="rounded-xl py-2.5 text-sm font-bold text-white active:scale-95"
-                style={{ background: 'linear-gradient(135deg, #2E5580, #1E3A5F)' }}
+                style={{ background: theme.headerGradient }}
               >
                 Lanjutkan Dzikir
               </button>
@@ -2447,7 +2464,7 @@ export function DzikirReaderPage({
                 type="button"
                 onClick={jumpToFirstPending}
                 className="mt-5 w-full rounded-2xl py-3 text-sm font-bold text-white transition-transform active:scale-[0.98]"
-                style={{ background: `linear-gradient(135deg, #2E5580, ${NAVY})` }}
+                style={{ background: theme.headerGradient }}
               >
                 Ke Dzikir {seqGuard.pending[0] + 1}
               </button>

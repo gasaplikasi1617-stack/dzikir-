@@ -84,6 +84,45 @@ const EPHEMERAL_FALLBACK_KEY = crypto.randomBytes(32);
 
 const DZIKIR_INTERNAL_PREFIX = '/_dzikir/';
 
+function isExcludedSourceHost(rawHost: string, includeLocal: boolean): boolean {
+  const host = rawHost.trim().toLowerCase().split(':')[0] ?? '';
+  if (!host) return false;
+  if (
+    host === 'aistudio.google.com' ||
+    host.endsWith('.aistudio.google.com') ||
+    host === 'makersuite.google.com' ||
+    host === 'vercel.com' ||
+    host.endsWith('.vercel.com') ||
+    host.endsWith('.run.app')
+  ) {
+    return true;
+  }
+  if (includeLocal && (host === 'localhost' || host === '127.0.0.1' || host === '::1')) {
+    return true;
+  }
+  return false;
+}
+
+function extractHeaderHost(rawHeader: string | string[] | undefined): string {
+  const val = Array.isArray(rawHeader) ? (rawHeader[0] ?? '') : (rawHeader ?? '');
+  if (!val) return '';
+  try {
+    return new URL(val).hostname;
+  } catch {
+    return '';
+  }
+}
+
+function isNonProdIntakeRequest(req: ApiReqLike, referrerHost: string): boolean {
+  if (cleanEnvVal(process.env.VERCEL_ENV) === 'preview') return true;
+  if (isExcludedSourceHost(referrerHost, true)) return true;
+  const originHost = extractHeaderHost(req.headers?.origin ?? req.headers?.Origin);
+  if (isExcludedSourceHost(originHost, true)) return true;
+  const refererHeaderHost = extractHeaderHost(req.headers?.referer ?? req.headers?.Referer);
+  if (isExcludedSourceHost(refererHeaderHost, true)) return true;
+  return false;
+}
+
 const ALLOWED_DEVICES = new Set<DeviceType>(['mobile', 'tablet', 'desktop']);
 const ALLOWED_OS = new Set<OsFamily>(['Android', 'iOS', 'Windows', 'macOS', 'Linux', 'Lainnya']);
 const ALLOWED_MODES = new Set<AppMode>(['pwa', 'browser']);
@@ -704,6 +743,10 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
         res.status(400).json({ ok: false, error: 'Payload kunjungan tidak valid.' });
         return;
       }
+      if (isNonProdIntakeRequest(req, ev.referrerHost)) {
+        res.status(200).json({ ok: false, skipped: true });
+        return;
+      }
       ev.durationSec = 0;
       if (gasCfg) {
         try {
@@ -862,15 +905,30 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
     }
 
     if (method === 'GET' && action === 'dashboard') {
-      const internalCount = store.events.reduce(
-        (acc, ev) => (ev.path.startsWith(DZIKIR_INTERNAL_PREFIX) ? acc + 1 : acc),
-        0
-      );
-      const publicEvents = store.events.filter(
-        (ev) => !ev.path.startsWith(DZIKIR_INTERNAL_PREFIX)
-      );
+      const excludedSessionIds = new Set<string>();
+      for (const ev of store.events) {
+        if (isExcludedSourceHost(ev.referrerHost, true) && ev.sessionId) {
+          excludedSessionIds.add(ev.sessionId);
+        }
+      }
+
+      const isExcludedEvent = (ev: StoredVisitEvent): boolean =>
+        ev.path.startsWith(DZIKIR_INTERNAL_PREFIX) ||
+        isExcludedSourceHost(ev.referrerHost, true) ||
+        (Boolean(ev.sessionId) && excludedSessionIds.has(ev.sessionId));
+
+      let excludedCount = 0;
+      const publicEvents: StoredVisitEvent[] = [];
+      for (const ev of store.events) {
+        if (isExcludedEvent(ev)) {
+          excludedCount += 1;
+        } else {
+          publicEvents.push(ev);
+        }
+      }
+
       res.status(200).json({
-        totalHits: Math.max(publicEvents.length, store.totalHits - internalCount),
+        totalHits: Math.max(publicEvents.length, store.totalHits - excludedCount),
         events: publicEvents,
         excludeOwnerVisits: store.excludeOwnerVisits,
         usingEnvPasscode,
