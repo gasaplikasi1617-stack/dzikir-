@@ -20,7 +20,7 @@ const DZIKIR_PETANG_PATHS = new Set(['/dzikir/petang', '/dzikir/petang/video']);
 const PAGI_DONE_PATH = `${DZIKIR_INTERNAL_PREFIX}pagi-done`;
 const PETANG_DONE_PATH = `${DZIKIR_INTERNAL_PREFIX}petang-done`;
 const ACTIVE_WINDOW_MS = 180_000;
-const MIN_READ_COMPLETE_SEC = 20;
+const MIN_READ_COMPLETE_SEC = 60;
 
 export interface CommunityStatsPayload {
   pagiDone: number;
