@@ -82,6 +82,7 @@ export default function App() {
             <Route path="/kiblat" element={<ArahKiblatPage />} />
             <Route path="/masjid-terdekat" element={<MasjidTerdekatPage />} />
             <Route path="/alquran" element={<QuranPage />} />
+            <Route path="/alquran/halaman/:pageNumber" element={<QuranReaderPage />} />
             <Route path="/alquran/:surahNumber" element={<QuranReaderPage />} />
             <Route path="/dzikir" element={<DzikirMenuPage />} />
             <Route path="/dzikir/pagi" element={<DzikirIntroPage variant="pagi" />} />

@@ -1,5 +1,5 @@
+import { normalizeReciterId, type ReciterId } from '../data/audioRecitations';
 import { toDateKey } from './prayerAndHijri';
-import type { QariId } from './quranApi';
 
 export interface QuranLastRead {
   surahNumber: number;
@@ -29,11 +29,13 @@ export interface QuranReminderSettings {
 
 export interface QuranReaderPrefs {
   fontSize: number;
-  fontFamily: 'amiri' | 'naskh' | 'system';
+  fontFamily: 'uthmani' | 'amiri' | 'naskh';
+  viewMode: 'ayah' | 'mushaf';
   showLatin: boolean;
   showTranslation: boolean;
-  qariId: QariId;
+  reciterId: ReciterId;
   nightMode: boolean;
+  autoScrollFollow: boolean;
 }
 
 export interface ActiveTilawahReminder {
@@ -64,11 +66,13 @@ export const DEFAULT_QURAN_REMINDER: QuranReminderSettings = {
 
 export const DEFAULT_READER_PREFS: QuranReaderPrefs = {
   fontSize: 28,
-  fontFamily: 'amiri',
+  fontFamily: 'uthmani',
+  viewMode: 'ayah',
   showLatin: true,
   showTranslation: true,
-  qariId: '05',
+  reciterId: 7,
   nightMode: false,
+  autoScrollFollow: true,
 };
 
 const quranListeners = new Set<() => void>();
@@ -247,25 +251,30 @@ export function getQuranReaderPrefs(): QuranReaderPrefs {
   try {
     const raw = localStorage.getItem(PREFS_KEY);
     if (!raw) return DEFAULT_READER_PREFS;
-    const parsed = JSON.parse(raw) as Partial<QuranReaderPrefs>;
+    const parsed = JSON.parse(raw) as Partial<QuranReaderPrefs> & { qariId?: unknown };
     return {
       fontSize:
         typeof parsed.fontSize === 'number'
           ? Math.max(20, Math.min(40, parsed.fontSize))
           : DEFAULT_READER_PREFS.fontSize,
       fontFamily:
-        parsed.fontFamily === 'naskh' || parsed.fontFamily === 'system'
+        parsed.fontFamily === 'amiri' || parsed.fontFamily === 'naskh'
           ? parsed.fontFamily
-          : 'amiri',
+          : 'uthmani',
+      viewMode: parsed.viewMode === 'mushaf' ? 'mushaf' : 'ayah',
       showLatin:
         typeof parsed.showLatin === 'boolean' ? parsed.showLatin : DEFAULT_READER_PREFS.showLatin,
       showTranslation:
         typeof parsed.showTranslation === 'boolean'
           ? parsed.showTranslation
           : DEFAULT_READER_PREFS.showTranslation,
-      qariId: parsed.qariId ?? DEFAULT_READER_PREFS.qariId,
+      reciterId: normalizeReciterId(parsed.reciterId ?? parsed.qariId),
       nightMode:
         typeof parsed.nightMode === 'boolean' ? parsed.nightMode : DEFAULT_READER_PREFS.nightMode,
+      autoScrollFollow:
+        typeof parsed.autoScrollFollow === 'boolean'
+          ? parsed.autoScrollFollow
+          : DEFAULT_READER_PREFS.autoScrollFollow,
     };
   } catch {
     return DEFAULT_READER_PREFS;

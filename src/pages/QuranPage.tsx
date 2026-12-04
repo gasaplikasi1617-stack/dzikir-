@@ -33,8 +33,9 @@ export function QuranPage() {
   const [error, setError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
 
-  const [tab, setTab] = useState<'surah' | 'juz' | 'bookmark'>('surah');
+  const [tab, setTab] = useState<'surah' | 'juz' | 'mushaf' | 'bookmark'>('surah');
   const [query, setQuery] = useState('');
+  const [pageInput, setPageInput] = useState('1');
 
   const [lastRead, setLastRead] = useState<QuranLastRead | null>(() => getLastRead());
   const [bookmarks, setBookmarks] = useState<QuranBookmark[]>(() => getBookmarks());
@@ -86,12 +87,25 @@ export function QuranPage() {
     );
   }, [surahs, query]);
 
-  const progressPct = Math.min(100, Math.round((todayCount / Math.max(1, reminder.targetAyahs)) * 100));
+  const progressPct = Math.min(
+    100,
+    Math.round((todayCount / Math.max(1, reminder.targetAyahs)) * 100)
+  );
+
+  const handleOpenMushafPage = (rawPage: string | number) => {
+    const p = Number(rawPage);
+    if (!Number.isInteger(p) || p < 1 || p > 604) {
+      showToast('Masukkan nomor halaman Mushaf antara 1 sampai 604.');
+      return;
+    }
+    navigator.vibrate?.(8);
+    navigate(`/alquran/halaman/${p}`);
+  };
 
   return (
     <PageShell
       title="Al-Qur’an"
-      bgClass="bg-gray-100"
+      bgClass="bg-slate-50"
       actions={
         <button
           type="button"
@@ -99,102 +113,153 @@ export function QuranPage() {
             navigator.vibrate?.(8);
             setReminderOpen(true);
           }}
-          aria-label="Pengingat Tilawah Al-Qur'an"
-          title="Pengingat Tilawah"
-          className="flex h-11 w-11 items-center justify-center text-white/95 active:bg-white/10"
+          className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-white/15 px-3 text-xs font-semibold text-white active:scale-95"
+          aria-label="Pengingat Tilawah"
         >
           <i
-            className={reminder.enabled ? 'ri-notification-3-fill' : 'ri-notification-3-line'}
-            style={{ fontSize: 20, color: reminder.enabled ? GOLD : '#FFFFFF' }}
+            className={reminder.enabled ? 'ri-alarm-fill' : 'ri-alarm-line'}
+            style={{ fontSize: 16, color: reminder.enabled ? GOLD : '#ffffff' }}
           />
+          <span className="whitespace-nowrap">
+            {reminder.enabled ? reminder.time : 'Pengingat'}
+          </span>
         </button>
       }
     >
-      <div className="space-y-4 p-4 pb-24">
-        {/* 1. Hero Card: Terakhir Dibaca + Target Harian */}
+      <div className="px-4 pb-24 pt-3">
+        {/* Hero: Terakhir Dibaca + Target Tilawah */}
         <div
-          className="rounded-2xl p-4 text-white shadow-sm"
-          style={{
-            background: `linear-gradient(135deg, #0F233D 0%, ${NAVY} 58%, #059669 100%)`,
-          }}
+          className="overflow-hidden rounded-2xl p-4 text-white shadow-sm"
+          style={{ background: `linear-gradient(145deg, #10253F 0%, ${NAVY} 62%, #194A4E 100%)` }}
         >
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-semibold text-white/80">
-                {lastRead ? 'Terakhir Dibaca' : 'Mulai Tilawah Hari Ini'}
+              <p className="text-[11px] font-semibold tracking-wide text-amber-200">
+                Rasm Utsmani · Mushaf Madinah
               </p>
               {lastRead ? (
                 <>
-                  <p className="mt-1 truncate text-lg font-black leading-snug">
-                    QS. {lastRead.surahName} · Ayat {lastRead.ayatNumber}
+                  <h2 className="mt-1 truncate text-base font-bold text-white">
+                    {lastRead.surahName} · Ayat {lastRead.ayatNumber}
+                  </h2>
+                  <p className="mt-0.5 text-xs text-white/75">
+                    Lanjutkan tilawah terakhir Anda
                   </p>
-                  {lastRead.surahArabic && (
-                    <p
-                      className="mt-0.5 text-sm font-semibold opacity-90"
-                      style={{ fontFamily: "'Amiri', serif", color: GOLD }}
-                    >
-                      {lastRead.surahArabic}
-                    </p>
-                  )}
                 </>
               ) : (
-                <p className="mt-1 text-base font-extrabold leading-snug text-balance">
-                  Baca Al-Qur’an lengkap 30 Juz beserta terjemahan, murottal, dan tafsir.
-                </p>
+                <>
+                  <h2 className="mt-1 text-base font-bold text-white">
+                    Mulai Tilawah Hari Ini
+                  </h2>
+                  <p className="mt-0.5 text-xs text-white/75">
+                    Teks terverifikasi dengan Murottal Follow Mode &amp; Tafsir Kemenag
+                  </p>
+                </>
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                navigator.vibrate?.(8);
-                if (lastRead) {
+            {lastRead ? (
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.vibrate?.(10);
                   navigate(`/alquran/${lastRead.surahNumber}?ayat=${lastRead.ayatNumber}`);
-                } else {
-                  navigate('/alquran/1');
-                }
-              }}
-              className="shrink-0 whitespace-nowrap rounded-xl px-4 py-2.5 text-xs font-extrabold active:scale-95"
-              style={{ backgroundColor: GOLD, color: NAVY }}
-            >
-              {lastRead ? 'Lanjut Baca →' : 'Mulai Baca →'}
-            </button>
+                }}
+                className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold text-slate-900 active:scale-95"
+                style={{ backgroundColor: GOLD }}
+              >
+                <i className="ri-play-circle-line" style={{ fontSize: 16 }} />
+                Lanjut
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => navigate('/alquran/1')}
+                className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold text-slate-900 active:scale-95"
+                style={{ backgroundColor: GOLD }}
+              >
+                Al-Fatihah
+              </button>
+            )}
           </div>
 
           <div className="mt-3.5 border-t border-white/15 pt-3">
-            <div className="flex items-center justify-between text-[11px] text-white/85">
-              <span className="font-semibold tabular-nums">
-                Progres hari ini: <b>{todayCount}</b> / {reminder.targetAyahs} ayat
+            <div className="flex items-center justify-between text-xs text-white/85">
+              <span>Progres Tilawah Hari Ini</span>
+              <span className="font-bold tabular-nums text-amber-200">
+                {todayCount} / {reminder.targetAyahs} ayat
               </span>
-              <button
-                type="button"
-                onClick={() => setReminderOpen(true)}
-                className="font-bold underline-offset-2 hover:underline"
-                style={{ color: GOLD }}
-              >
-                {reminder.enabled ? `Pengingat ${reminder.time}` : 'Atur Pengingat'}
-              </button>
             </div>
-            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/20">
+            <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-white/15">
               <div
-                className="h-full rounded-full transition-[width] duration-300"
-                style={{ width: `${progressPct}%`, backgroundColor: GOLD }}
+                className="h-full rounded-full transition-all duration-300"
+                style={{
+                  width: `${progressPct}%`,
+                  backgroundColor: progressPct >= 100 ? '#34D399' : GOLD,
+                }}
               />
             </div>
           </div>
         </div>
 
-        {/* 2. Segmented Tabs: Surah / Juz / Penanda */}
-        <div
-          className="grid grid-cols-3 gap-1 rounded-xl bg-white p-1 shadow-sm"
-          role="tablist"
-          aria-label="Navigasi Al-Qur'an"
-        >
+        {/* Pilihan Surah Populer */}
+        <div className="mt-3">
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            {POPULAR_SURAHS.map((p) => (
+              <button
+                key={p.nomor}
+                type="button"
+                onClick={() => {
+                  navigator.vibrate?.(6);
+                  navigate(`/alquran/${p.nomor}`);
+                }}
+                className="flex min-h-[44px] shrink-0 flex-col justify-center rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-left transition-colors active:scale-[0.98]"
+              >
+                <span className="whitespace-nowrap text-xs font-bold text-slate-800">
+                  {p.label}
+                </span>
+                <span className="whitespace-nowrap text-[11px] text-slate-500">{p.note}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Pencarian */}
+        <div className="relative mt-3">
+          <i
+            className="ri-search-line pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+            style={{ fontSize: 17 }}
+          />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              if (tab !== 'surah' && e.target.value.trim()) setTab('surah');
+            }}
+            placeholder="Cari surah, arti, atau nomor (1–114)..."
+            className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-9 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#1E3A5F] focus:outline-none"
+          />
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              aria-label="Hapus pencarian"
+              className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center text-slate-400"
+            >
+              <i className="ri-close-circle-fill" style={{ fontSize: 18 }} />
+            </button>
+          )}
+        </div>
+
+        {/* Segmented Control Tabs */}
+        <div className="mt-3 grid grid-cols-4 gap-1 rounded-xl bg-slate-200/75 p-1">
           {(
             [
-              { id: 'surah', label: `Surah (${surahs.length || 114})` },
-              { id: 'juz', label: 'Juz (30)' },
-              { id: 'bookmark', label: `Bookmark (${bookmarks.length})` },
+              { id: 'surah', label: 'Surah' },
+              { id: 'juz', label: 'Juz' },
+              { id: 'mushaf', label: '604 Hal' },
+              { id: 'bookmark', label: `Simpan (${bookmarks.length})` },
             ] as const
           ).map((item) => {
             const active = tab === item.id;
@@ -202,15 +267,15 @@ export function QuranPage() {
               <button
                 key={item.id}
                 type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setTab(item.id)}
-                className="min-h-[40px] whitespace-nowrap rounded-lg px-2 text-xs font-bold transition-colors"
-                style={
+                onClick={() => {
+                  navigator.vibrate?.(6);
+                  setTab(item.id);
+                }}
+                className={`min-h-[40px] whitespace-nowrap rounded-lg px-2 text-xs font-semibold transition-colors ${
                   active
-                    ? { backgroundColor: NAVY, color: '#FFFFFF' }
-                    : { color: '#4B5563' }
-                }
+                    ? 'bg-white text-[#1E3A5F] shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
               >
                 {item.label}
               </button>
@@ -218,103 +283,82 @@ export function QuranPage() {
           })}
         </div>
 
-        {/* 3. Tab Content */}
+        {/* Tab 1: Daftar 114 Surah */}
         {tab === 'surah' && (
-          <div className="space-y-3">
-            {/* Search Input */}
-            <div className="relative">
-              <i
-                className="ri-search-line pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400"
-                style={{ fontSize: 17 }}
-              />
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Cari nama surah, arti, atau nomor (mis. Al-Kahfi, 18)…"
-                className="h-11 w-full rounded-xl bg-white pl-10 pr-4 text-xs font-medium text-gray-800 shadow-sm outline-none ring-1 ring-gray-200 focus:ring-2 focus:ring-[#1E3A5F]"
-              />
-            </div>
-
-            {/* Popular Sunnah Surah Shortcuts */}
-            {!query.trim() && (
-              <div className="flex gap-2 overflow-x-auto pb-1">
-                {POPULAR_SURAHS.map((p) => (
-                  <button
-                    key={p.nomor}
-                    type="button"
-                    onClick={() => navigate(`/alquran/${p.nomor}`)}
-                    className="flex shrink-0 flex-col items-start rounded-xl bg-white px-3 py-2 text-left shadow-sm active:scale-95"
+          <div className="mt-3">
+            {loading ? (
+              <div className="space-y-2.5">
+                {Array.from({ length: 8 }).map((_, i) => (
+                  <div
+                    key={i}
+                    className="flex h-[68px] animate-pulse items-center justify-between rounded-2xl border border-slate-200/70 bg-white px-4"
                   >
-                    <span className="whitespace-nowrap text-xs font-extrabold" style={{ color: NAVY }}>
-                      {p.label}
-                    </span>
-                    <span className="whitespace-nowrap text-[10px] font-medium text-gray-500">
-                      {p.note}
-                    </span>
-                  </button>
+                    <div className="flex items-center gap-3">
+                      <div className="h-9 w-9 rounded-lg bg-slate-200" />
+                      <div>
+                        <div className="h-3.5 w-28 rounded bg-slate-200" />
+                        <div className="mt-2 h-2.5 w-40 rounded bg-slate-100" />
+                      </div>
+                    </div>
+                    <div className="h-5 w-14 rounded bg-slate-200" />
+                  </div>
                 ))}
               </div>
-            )}
-
-            {/* Surah List */}
-            {loading && (
-              <div className="flex items-center justify-center gap-2 rounded-2xl bg-white p-8 text-xs font-semibold text-gray-500 shadow-sm">
-                <i className="ri-loader-4-line animate-spin" style={{ fontSize: 18, color: NAVY }} />
-                Memuat 114 surah Al-Qur’an…
-              </div>
-            )}
-
-            {!loading && error && (
-              <div className="rounded-2xl bg-white p-5 text-center shadow-sm">
-                <p className="text-xs font-bold text-amber-800">{error}</p>
+            ) : error ? (
+              <div className="rounded-2xl border border-red-200 bg-white p-6 text-center">
+                <i className="ri-wifi-off-line text-red-500" style={{ fontSize: 28 }} />
+                <p className="mt-2 text-sm font-semibold text-slate-800">{error}</p>
                 <button
                   type="button"
                   onClick={() => setReloadTick((t) => t + 1)}
-                  className="mt-3 rounded-xl px-4 py-2 text-xs font-bold text-white active:scale-95"
+                  className="mt-4 inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 text-xs font-bold text-white"
                   style={{ backgroundColor: NAVY }}
                 >
+                  <i className="ri-refresh-line" style={{ fontSize: 15 }} />
                   Muat Ulang
                 </button>
               </div>
-            )}
-
-            {!loading && !error && filteredSurahs.length === 0 && (
-              <div className="rounded-2xl bg-white p-6 text-center text-xs text-gray-500 shadow-sm">
-                Surah “{query}” tidak ditemukan.
+            ) : filteredSurahs.length === 0 ? (
+              <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
+                <p className="text-sm font-medium text-slate-600">
+                  Surah “{query}” tidak ditemukan.
+                </p>
               </div>
-            )}
-
-            {!loading && !error && filteredSurahs.length > 0 && (
-              <div className="divide-y divide-gray-100 overflow-hidden rounded-2xl bg-white shadow-sm">
+            ) : (
+              <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white divide-y divide-slate-100">
                 {filteredSurahs.map((s) => (
                   <button
                     key={s.nomor}
                     type="button"
-                    onClick={() => navigate(`/alquran/${s.nomor}`)}
-                    className="flex min-h-[64px] w-full items-center gap-3 px-4 py-3 text-left transition-colors active:bg-gray-50"
+                    onClick={() => {
+                      navigator.vibrate?.(6);
+                      navigate(`/alquran/${s.nomor}`);
+                    }}
+                    className="flex min-h-[68px] w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50 active:bg-slate-100"
                   >
-                    <span
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-black tabular-nums"
-                      style={{ backgroundColor: '#EEF3F9', color: NAVY }}
-                    >
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-xs font-bold tabular-nums text-[#1E3A5F]">
                       {s.nomor}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-extrabold" style={{ color: NAVY }}>
-                        {s.namaLatin}
-                      </span>
-                      <span className="mt-0.5 block truncate text-[11px] text-gray-500">
-                        {s.arti}
-                        <span aria-hidden="true"> · </span>
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-bold text-slate-900">{s.namaLatin}</p>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                        <span className="truncate">{s.arti}</span>
+                        <span aria-hidden="true">·</span>
                         <span className="tabular-nums">{s.jumlahAyat} ayat</span>
-                        <span aria-hidden="true"> · </span>
-                        {s.tempatTurun}
-                      </span>
-                    </span>
+                        <span aria-hidden="true">·</span>
+                        <span>{s.tempatTurun}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="tabular-nums">
+                          Hal. {s.pages?.[0] ?? 1}
+                        </span>
+                      </div>
+                    </div>
+
                     <span
-                      className="shrink-0 text-right text-lg font-bold"
-                      style={{ fontFamily: "'Amiri', serif", color: NAVY }}
+                      dir="rtl"
+                      className="shrink-0 text-xl font-bold text-[#1E3A5F]"
+                      style={{ fontFamily: "'Scheherazade New', 'Amiri', serif" }}
                     >
                       {s.nama}
                     </span>
@@ -325,333 +369,282 @@ export function QuranPage() {
           </div>
         )}
 
+        {/* Tab 2: Juz 1–30 */}
         {tab === 'juz' && (
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="mt-3 overflow-hidden rounded-2xl border border-slate-200/80 bg-white divide-y divide-slate-100">
             {JUZ_START_MAP.map((j) => (
-              <button
+              <div
                 key={j.juz}
-                type="button"
-                onClick={() => navigate(`/alquran/${j.surah}?ayat=${j.ayat}`)}
-                className="flex min-h-[64px] items-center gap-3 rounded-2xl bg-white p-3.5 text-left shadow-sm active:scale-[0.98]"
+                className="flex min-h-[64px] items-center justify-between gap-3 px-4 py-2.5"
               >
-                <span
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-black tabular-nums text-white"
-                  style={{ backgroundColor: NAVY }}
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.vibrate?.(6);
+                    navigate(`/alquran/${j.surah}?ayat=${j.ayat}`);
+                  }}
+                  className="flex min-w-0 flex-1 items-center gap-3 text-left"
                 >
-                  {j.juz}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-xs font-extrabold" style={{ color: NAVY }}>
-                    Juz {j.juz}
-                  </span>
-                  <span className="mt-0.5 block truncate text-[11px] text-gray-500">{j.label}</span>
-                </span>
-              </button>
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-xs font-bold tabular-nums text-[#1E3A5F]">
+                    {j.juz}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-slate-900">Juz {j.juz}</p>
+                    <p className="truncate text-xs text-slate-500">
+                      Mulai {j.label} · Hal. {j.page}
+                    </p>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleOpenMushafPage(j.page)}
+                  className="min-h-[40px] shrink-0 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-[#1E3A5F] active:scale-95"
+                >
+                  Mushaf
+                </button>
+              </div>
             ))}
           </div>
         )}
 
+        {/* Tab 3: Mushaf Madinah 15 Baris (604 Halaman) */}
+        {tab === 'mushaf' && (
+          <div className="mt-3 space-y-3">
+            <div className="rounded-2xl border border-slate-200 bg-white p-4">
+              <h3 className="text-sm font-bold text-slate-900">
+                Buka Halaman Mushaf Madinah
+              </h3>
+              <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                Tampilan 15 baris standar Mushaf Madinah (604 halaman) dengan teks Rasm Utsmani per
+                kata dan Murottal per ayat.
+              </p>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleOpenMushafPage(pageInput);
+                }}
+                className="mt-3 flex items-center gap-2"
+              >
+                <input
+                  type="number"
+                  min={1}
+                  max={604}
+                  value={pageInput}
+                  onChange={(e) => setPageInput(e.target.value)}
+                  placeholder="1 – 604"
+                  className="h-11 flex-1 rounded-xl border border-slate-200 px-3.5 text-sm font-semibold tabular-nums text-slate-900 focus:border-[#1E3A5F] focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl px-4 text-xs font-bold text-white active:scale-95"
+                  style={{ backgroundColor: NAVY }}
+                >
+                  Buka Halaman
+                </button>
+              </form>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-4">
+              <p className="text-xs font-bold text-slate-700">Lompat Cepat Awal Juz (Hal. 1–604)</p>
+              <div className="mt-2.5 grid grid-cols-5 gap-2">
+                {JUZ_START_MAP.map((j) => (
+                  <button
+                    key={j.juz}
+                    type="button"
+                    onClick={() => handleOpenMushafPage(j.page)}
+                    className="flex min-h-[44px] flex-col items-center justify-center rounded-xl border border-slate-200 bg-slate-50 py-1 text-center transition-colors hover:border-[#1E3A5F] active:scale-95"
+                  >
+                    <span className="text-[11px] font-bold text-[#1E3A5F]">J{j.juz}</span>
+                    <span className="text-[10px] tabular-nums text-slate-500">h.{j.page}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Tab 4: Ayat Tersimpan */}
         {tab === 'bookmark' && (
-          <div className="space-y-2.5">
+          <div className="mt-3">
             {bookmarks.length === 0 ? (
-              <div className="rounded-2xl bg-white p-6 text-center shadow-sm">
-                <i className="ri-bookmark-line text-gray-300" style={{ fontSize: 32 }} />
-                <p className="mt-2 text-xs font-bold" style={{ color: NAVY }}>
-                  Belum ada ayat yang di-bookmark
-                </p>
-                <p className="mt-1 text-[11px] text-gray-500">
-                  Ketuk ikon penanda pada ayat saat membaca Al-Qur’an untuk menyimpannya di sini.
+              <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
+                <i className="ri-bookmark-line text-slate-300" style={{ fontSize: 32 }} />
+                <p className="mt-2 text-sm font-bold text-slate-800">Belum ada ayat tersimpan</p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Ketuk ikon simpan pada ayat mana saja saat membaca Al-Qur’an.
                 </p>
               </div>
             ) : (
-              bookmarks.map((b) => (
-                <div
-                  key={b.id}
-                  className="overflow-hidden rounded-2xl bg-white p-4 shadow-sm"
-                >
-                  <div className="flex items-center justify-between gap-2">
+              <div className="space-y-2.5">
+                {bookmarks.map((b) => (
+                  <div
+                    key={b.id}
+                    className="rounded-2xl border border-slate-200 bg-white p-4"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/alquran/${b.surahNumber}?ayat=${b.ayatNumber}`)}
+                        className="min-h-[44px] flex-1 text-left text-sm font-bold text-[#1E3A5F]"
+                      >
+                        QS. {b.surahName} · Ayat {b.ayatNumber}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          removeBookmark(b.id);
+                          showToast('Penanda ayat dihapus');
+                        }}
+                        aria-label="Hapus penanda"
+                        className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-400 hover:bg-red-50 hover:text-red-500"
+                      >
+                        <i className="ri-delete-bin-line" style={{ fontSize: 17 }} />
+                      </button>
+                    </div>
                     <button
                       type="button"
                       onClick={() => navigate(`/alquran/${b.surahNumber}?ayat=${b.ayatNumber}`)}
-                      className="min-w-0 flex-1 text-left"
+                      className="mt-1 block w-full text-left"
                     >
-                      <p className="truncate text-sm font-extrabold" style={{ color: NAVY }}>
-                        QS. {b.surahName} · Ayat {b.ayatNumber}
+                      <p
+                        dir="rtl"
+                        className="text-right text-lg leading-loose text-slate-900"
+                        style={{ fontFamily: "'Scheherazade New', 'Amiri', serif" }}
+                      >
+                        {b.arabicSnippet}
                       </p>
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Hapus bookmark ${b.surahName} ayat ${b.ayatNumber}`}
-                      onClick={() => {
-                        navigator.vibrate?.(8);
-                        removeBookmark(b.id);
-                        showToast('Bookmark Dihapus', `${b.surahName} ayat ${b.ayatNumber} dihapus.`);
-                      }}
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-gray-400 active:bg-gray-100"
-                    >
-                      <i className="ri-delete-bin-6-line" style={{ fontSize: 17 }} />
-                    </button>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/alquran/${b.surahNumber}?ayat=${b.ayatNumber}`)}
-                    className="mt-2 block w-full text-left"
-                  >
-                    <p
-                      dir="rtl"
-                      className="line-clamp-2 text-right text-lg leading-loose"
-                      style={{ fontFamily: "'Amiri', serif", color: NAVY }}
-                    >
-                      {b.arabicSnippet}
-                    </p>
-                    {b.translationSnippet && (
-                      <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-gray-600">
+                      <p className="mt-1 text-xs leading-relaxed text-slate-600">
                         {b.translationSnippet}
                       </p>
-                    )}
-                  </button>
-                </div>
-              ))
+                    </button>
+                  </div>
+                ))}
+              </div>
             )}
           </div>
         )}
       </div>
 
+      {/* Modal Pengingat Tilawah Harian */}
       {reminderOpen && (
-        <TilawahReminderSheet
-          initial={reminder}
-          onClose={() => setReminderOpen(false)}
-          onSaved={(next) => {
-            setReminder(next);
-            setReminderOpen(false);
-          }}
-        />
+        <div
+          className="fixed inset-0 z-[80] flex items-end justify-center bg-black/50 backdrop-blur-[2px]"
+          onClick={() => setReminderOpen(false)}
+        >
+          <div
+            className="sheet-panel w-full max-w-[430px] rounded-t-3xl bg-white px-5 pb-7 pt-3 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-slate-300" />
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900">Pengingat Tilawah Harian</h3>
+              <button
+                type="button"
+                onClick={() => setReminderOpen(false)}
+                aria-label="Tutup"
+                className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-500"
+              >
+                <i className="ri-close-line" style={{ fontSize: 22 }} />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-4">
+              <label className="flex min-h-[48px] items-center justify-between rounded-2xl border border-slate-200 px-4 py-2.5">
+                <div>
+                  <p className="text-sm font-bold text-slate-800">Aktifkan Pengingat</p>
+                  <p className="text-xs text-slate-500">Notifikasi &amp; pengingat tilawah harian</p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={reminder.enabled}
+                  onChange={(e) =>
+                    saveQuranReminderSettings({ ...reminder, enabled: e.target.checked })
+                  }
+                  className="h-5 w-5 accent-[#1E3A5F]"
+                />
+              </label>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600">
+                    Jam Pengingat
+                  </label>
+                  <input
+                    type="time"
+                    value={reminder.time}
+                    onChange={(e) =>
+                      saveQuranReminderSettings({ ...reminder, time: e.target.value })
+                    }
+                    className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-800"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600">
+                    Target Ayat / Hari
+                  </label>
+                  <select
+                    value={reminder.targetAyahs}
+                    onChange={(e) =>
+                      saveQuranReminderSettings({
+                        ...reminder,
+                        targetAyahs: Number(e.target.value),
+                      })
+                    }
+                    className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800"
+                  >
+                    {TARGET_AYAH_PRESETS.map((n) => (
+                      <option key={n} value={n}>
+                        {n} ayat
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <label className="flex min-h-[48px] items-center justify-between rounded-2xl border border-slate-200 px-4 py-2.5">
+                <div>
+                  <p className="text-sm font-bold text-slate-800">Pengingat Al-Kahfi Jumat</p>
+                  <p className="text-xs text-slate-500">Setiap hari Jumat pukul 09:00</p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={reminder.fridayKahfi}
+                  onChange={(e) =>
+                    saveQuranReminderSettings({ ...reminder, fridayKahfi: e.target.checked })
+                  }
+                  className="h-5 w-5 accent-[#1E3A5F]"
+                />
+              </label>
+
+              <div className="flex gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReminderOpen(false);
+                    triggerTestTilawahReminder();
+                  }}
+                  className="min-h-[44px] flex-1 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 active:scale-[0.98]"
+                >
+                  Uji Pengingat
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReminderOpen(false);
+                    showToast('Pengaturan pengingat tilawah disimpan');
+                  }}
+                  className="min-h-[44px] flex-1 rounded-xl text-xs font-bold text-white active:scale-[0.98]"
+                  style={{ backgroundColor: NAVY }}
+                >
+                  Simpan
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
 
-      <TrackerFab current="alquran" />
+      <TrackerFab />
     </PageShell>
-  );
-}
-
-function TilawahReminderSheet({
-  initial,
-  onClose,
-  onSaved,
-}: {
-  initial: QuranReminderSettings;
-  onClose: () => void;
-  onSaved: (next: QuranReminderSettings) => void;
-}) {
-  const [draft, setDraft] = useState<QuranReminderSettings>(initial);
-
-  const handleToggleBrowserNotif = async () => {
-    const nextVal = !draft.browserNotification;
-    if (nextVal && typeof window !== 'undefined' && 'Notification' in window) {
-      if (Notification.permission === 'default') {
-        try {
-          await Notification.requestPermission();
-        } catch {
-          // ignore
-        }
-      }
-    }
-    setDraft((prev) => ({ ...prev, browserNotification: nextVal }));
-  };
-
-  const handleSave = async () => {
-    navigator.vibrate?.(10);
-    if (
-      draft.enabled &&
-      draft.browserNotification &&
-      typeof window !== 'undefined' &&
-      'Notification' in window &&
-      Notification.permission === 'default'
-    ) {
-      try {
-        await Notification.requestPermission();
-      } catch {
-        // ignore
-      }
-    }
-    saveQuranReminderSettings(draft);
-    showToast(
-      draft.enabled ? 'Pengingat Tilawah Aktif' : 'Pengingat Tilawah Disimpan',
-      draft.enabled
-        ? `Pengingat harian pukul ${draft.time} · Target ${draft.targetAyahs} ayat/hari.`
-        : 'Pengaturan pengingat Al-Qur’an diperbarui.'
-    );
-    onSaved(draft);
-  };
-
-  return (
-    <div
-      className="fixed inset-0 z-[70] flex items-end justify-center bg-black/45"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-[430px] rounded-t-3xl bg-white p-5 pb-7 shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-gray-300" />
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-base font-extrabold" style={{ color: NAVY }}>
-              Pengingat Baca Al-Qur’an
-            </h2>
-            <p className="text-[11px] text-gray-500">
-              Jadwal tilawah harian dan sunnah Surah Al-Kahfi
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup"
-            className="flex h-10 w-10 items-center justify-center rounded-xl text-gray-400"
-          >
-            <i className="ri-close-line" style={{ fontSize: 22 }} />
-          </button>
-        </div>
-
-        <div className="mt-4 space-y-3.5">
-          {/* Enable Reminder Toggle */}
-          <button
-            type="button"
-            onClick={() => setDraft((d) => ({ ...d, enabled: !d.enabled }))}
-            className="flex w-full items-center justify-between rounded-2xl bg-gray-50 px-4 py-3 text-left"
-          >
-            <span>
-              <span className="block text-xs font-extrabold" style={{ color: NAVY }}>
-                Aktifkan Pengingat Harian
-              </span>
-              <span className="block text-[11px] text-gray-500">
-                Popup pengingat muncul tepat saat jam tilawah
-              </span>
-            </span>
-            <span
-              className="flex h-6 w-11 items-center rounded-full p-0.5 transition-colors"
-              style={{ backgroundColor: draft.enabled ? '#059669' : '#CBD5E1' }}
-            >
-              <span
-                className="h-5 w-5 rounded-full bg-white shadow transition-transform"
-                style={{ transform: draft.enabled ? 'translateX(20px)' : 'translateX(0px)' }}
-              />
-            </span>
-          </button>
-
-          {/* Time Picker */}
-          <div className="flex items-center justify-between rounded-2xl bg-gray-50 px-4 py-3">
-            <div>
-              <p className="text-xs font-extrabold" style={{ color: NAVY }}>
-                Waktu Pengingat
-              </p>
-              <p className="text-[11px] text-gray-500">Contoh: ba’da Maghrib atau Isya</p>
-            </div>
-            <input
-              type="time"
-              value={draft.time}
-              onChange={(e) => setDraft((d) => ({ ...d, time: e.target.value || '20:00' }))}
-              className="h-10 rounded-xl border border-gray-200 bg-white px-3 text-sm font-extrabold tabular-nums outline-none"
-              style={{ color: NAVY }}
-            />
-          </div>
-
-          {/* Target Ayat Harian */}
-          <div className="rounded-2xl bg-gray-50 px-4 py-3">
-            <p className="text-xs font-extrabold" style={{ color: NAVY }}>
-              Target Tilawah Harian (Ayat)
-            </p>
-            <div className="mt-2 grid grid-cols-5 gap-1.5">
-              {TARGET_AYAH_PRESETS.map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  onClick={() => setDraft((d) => ({ ...d, targetAyahs: n }))}
-                  className="h-9 rounded-lg text-xs font-bold tabular-nums transition-colors"
-                  style={
-                    draft.targetAyahs === n
-                      ? { backgroundColor: NAVY, color: '#FFFFFF' }
-                      : { backgroundColor: '#FFFFFF', color: '#4B5563' }
-                  }
-                >
-                  {n}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Friday Kahfi & Browser Notification */}
-          <button
-            type="button"
-            onClick={() => setDraft((d) => ({ ...d, fridayKahfi: !d.fridayKahfi }))}
-            className="flex w-full items-center justify-between rounded-2xl bg-gray-50 px-4 py-3 text-left"
-          >
-            <span>
-              <span className="block text-xs font-extrabold" style={{ color: NAVY }}>
-                Pengingat Al-Kahfi (Hari Jumat)
-              </span>
-              <span className="block text-[11px] text-gray-500">
-                Ingatkan baca QS. Al-Kahfi setiap hari Jumat
-              </span>
-            </span>
-            <span
-              className="flex h-6 w-11 items-center rounded-full p-0.5 transition-colors"
-              style={{ backgroundColor: draft.fridayKahfi ? '#059669' : '#CBD5E1' }}
-            >
-              <span
-                className="h-5 w-5 rounded-full bg-white shadow transition-transform"
-                style={{ transform: draft.fridayKahfi ? 'translateX(20px)' : 'translateX(0px)' }}
-              />
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => void handleToggleBrowserNotif()}
-            className="flex w-full items-center justify-between rounded-2xl bg-gray-50 px-4 py-3 text-left"
-          >
-            <span>
-              <span className="block text-xs font-extrabold" style={{ color: NAVY }}>
-                Notifikasi Perangkat
-              </span>
-              <span className="block text-[11px] text-gray-500">
-                Tampilkan notifikasi sistem bila diizinkan browser
-              </span>
-            </span>
-            <span
-              className="flex h-6 w-11 items-center rounded-full p-0.5 transition-colors"
-              style={{ backgroundColor: draft.browserNotification ? '#059669' : '#CBD5E1' }}
-            >
-              <span
-                className="h-5 w-5 rounded-full bg-white shadow transition-transform"
-                style={{
-                  transform: draft.browserNotification ? 'translateX(20px)' : 'translateX(0px)',
-                }}
-              />
-            </span>
-          </button>
-        </div>
-
-        <div className="mt-5 flex gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              onClose();
-              triggerTestTilawahReminder();
-            }}
-            className="flex h-12 items-center justify-center rounded-xl bg-gray-100 px-4 text-xs font-bold text-gray-700 active:scale-[0.98]"
-          >
-            Uji Pengingat
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleSave()}
-            className="flex h-12 flex-1 items-center justify-center rounded-xl text-sm font-extrabold text-white active:scale-[0.98]"
-            style={{ backgroundColor: NAVY }}
-          >
-            Simpan Pengingat
-          </button>
-        </div>
-      </div>
-    </div>
   );
 }
