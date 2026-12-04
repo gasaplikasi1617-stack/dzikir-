@@ -99,6 +99,23 @@ function detectAppMode(): AppMode {
   return standaloneMedia || iosStandalone ? 'pwa' : 'browser';
 }
 
+export function getCommunityClientContext(): {
+  visitorId: string;
+  sessionId: string;
+  deviceType: DeviceType;
+  osFamily: OsFamily;
+  appMode: AppMode;
+} {
+  const { visitorId } = getOrCreateVisitorId();
+  return {
+    visitorId,
+    sessionId: getOrCreateSessionId(),
+    deviceType: detectDeviceType(),
+    osFamily: detectOsFamily(),
+    appMode: detectAppMode(),
+  };
+}
+
 function detectReferrerHost(): string {
   if (typeof document === 'undefined' || !document.referrer) return 'direct';
   try {

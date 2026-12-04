@@ -82,9 +82,13 @@ const DEFAULT_GAS_WEBAPP_URL =
   'https://script.google.com/macros/s/AKfycbxTlMxFDb1mbgW8BLBqv930J8AeDKLwqSjDorE2Thx1ZiabXAzf7BSxmY_gl8CSjY3d/exec';
 const EPHEMERAL_FALLBACK_KEY = crypto.randomBytes(32);
 
-const ALLOWED_DEVICES = new Set<DeviceType>(['mobile', 'tablet', 'desktop']);
-const ALLOWED_OS = new Set<OsFamily>(['Android', 'iOS', 'Windows', 'macOS', 'Linux', 'Lainnya']);
-const ALLOWED_MODES = new Set<AppMode>(['pwa', 'browser']);
+export const DZIKIR_INTERNAL_PREFIX = '/_dzikir/';
+const COMMUNITY_CACHE_TTL_MS = 10_000;
+const RECENT_OVERLAY_TTL_MS = 30 * 60 * 1000;
+
+export const ALLOWED_DEVICES = new Set<DeviceType>(['mobile', 'tablet', 'desktop']);
+export const ALLOWED_OS = new Set<OsFamily>(['Android', 'iOS', 'Windows', 'macOS', 'Linux', 'Lainnya']);
+export const ALLOWED_MODES = new Set<AppMode>(['pwa', 'browser']);
 const ALLOWED_GAS_HOSTS = new Set<string>(['script.google.com', 'script.googleusercontent.com']);
 
 function createEmptyStore(): AnalyticsStoreData {
@@ -100,6 +104,27 @@ function createEmptyStore(): AnalyticsStoreData {
 
 let memoryStore: AnalyticsStoreData | null = null;
 const visitDurationOverlay = new Map<string, number>();
+let communityEventsCache: { fetchedAtMs: number; events: StoredVisitEvent[] } | null = null;
+const recentHitsOverlay: StoredVisitEvent[] = [];
+const recordedDzikirDoneKeys = new Set<string>();
+
+function invalidateCommunityCache(): void {
+  communityEventsCache = null;
+}
+
+function rememberRecentHit(ev: StoredVisitEvent): void {
+  recentHitsOverlay.unshift(ev);
+  const cutoff = Date.now() - RECENT_OVERLAY_TTL_MS;
+  while (recentHitsOverlay.length > 500) {
+    recentHitsOverlay.pop();
+  }
+  for (let i = recentHitsOverlay.length - 1; i >= 0; i--) {
+    if (recentHitsOverlay[i].createdAtMs < cutoff) {
+      recentHitsOverlay.splice(i, 1);
+    }
+  }
+  invalidateCommunityCache();
+}
 
 function rememberVisitDuration(visitId: string, durationSec: number): void {
   const prev = visitDurationOverlay.get(visitId) ?? 0;
@@ -545,13 +570,13 @@ function verifySessionToken(req: ApiReqLike, store: AnalyticsStoreData): boolean
   }
 }
 
-function readParam(val: unknown): string {
+export function readParam(val: unknown): string {
   if (typeof val === 'string') return val;
   if (Array.isArray(val) && typeof val[0] === 'string') return val[0];
   return '';
 }
 
-async function readBodyObject(req: ApiReqLike): Promise<Record<string, unknown>> {
+export async function readBodyObject(req: ApiReqLike): Promise<Record<string, unknown>> {
   let raw = req.body;
   if (raw === undefined && typeof req.on === 'function') {
     raw = await new Promise<string>((resolve) => {
@@ -718,6 +743,7 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
         };
         await writeStore(nextStore);
       }
+      rememberRecentHit(ev);
       res.status(200).json({ ok: true, id: ev.id });
       return;
     }
@@ -860,9 +886,16 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
     }
 
     if (method === 'GET' && action === 'dashboard') {
+      const internalCount = store.events.reduce(
+        (acc, ev) => (ev.path.startsWith(DZIKIR_INTERNAL_PREFIX) ? acc + 1 : acc),
+        0
+      );
+      const publicEvents = store.events.filter(
+        (ev) => !ev.path.startsWith(DZIKIR_INTERNAL_PREFIX)
+      );
       res.status(200).json({
-        totalHits: store.totalHits,
-        events: store.events,
+        totalHits: Math.max(publicEvents.length, store.totalHits - internalCount),
+        events: publicEvents,
         excludeOwnerVisits: store.excludeOwnerVisits,
         usingEnvPasscode,
         storageMode,
@@ -916,6 +949,10 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
     if (method === 'POST' && action === 'purge') {
       const body = await readBodyObject(req);
       const resetTotal = body.resetTotal === true;
+      recentHitsOverlay.length = 0;
+      visitDurationOverlay.clear();
+      recordedDzikirDoneKeys.clear();
+      invalidateCommunityCache();
       if (gasCfg) {
         const resGas = await callGasWebApp(gasCfg, 'purgeVisits', { resetTotal });
         const nextTotal =
@@ -946,3 +983,112 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
     });
   }
 }
+
+export async function readCommunityEvents(): Promise<StoredVisitEvent[]> {
+  const now = Date.now();
+  let baseEvents: StoredVisitEvent[];
+
+  if (communityEventsCache && now - communityEventsCache.fetchedAtMs < COMMUNITY_CACHE_TTL_MS) {
+    baseEvents = communityEventsCache.events;
+  } else {
+    const store = await readStore(true);
+    baseEvents = store.events;
+    communityEventsCache = { fetchedAtMs: now, events: baseEvents };
+  }
+
+  const cutoff = now - RECENT_OVERLAY_TTL_MS;
+  const merged = new Map<string, StoredVisitEvent>();
+
+  for (const ev of recentHitsOverlay) {
+    if (ev.createdAtMs >= cutoff) {
+      merged.set(ev.id, {
+        ...ev,
+        durationSec: Math.max(ev.durationSec ?? 0, visitDurationOverlay.get(ev.id) ?? 0),
+      });
+    }
+  }
+
+  for (const ev of baseEvents) {
+    if (!merged.has(ev.id)) {
+      merged.set(ev.id, {
+        ...ev,
+        durationSec: Math.max(ev.durationSec ?? 0, visitDurationOverlay.get(ev.id) ?? 0),
+      });
+    }
+  }
+
+  return Array.from(merged.values());
+}
+
+export async function recordCommunityDzikirDone(input: {
+  kind: 'pagi' | 'petang';
+  dateKey: string;
+  visitorId: string;
+  sessionId: string;
+  deviceType: DeviceType;
+  osFamily: OsFamily;
+  appMode: AppMode;
+}): Promise<{ recorded: boolean }> {
+  const targetPath =
+    input.kind === 'pagi'
+      ? `${DZIKIR_INTERNAL_PREFIX}pagi-done`
+      : `${DZIKIR_INTERNAL_PREFIX}petang-done`;
+  const dedupKey = `${input.dateKey}:${input.kind}:${input.visitorId}`;
+
+  if (recordedDzikirDoneKeys.has(dedupKey)) {
+    return { recorded: false };
+  }
+
+  // Also verify against persisted Google Apps Script / store events to avoid duplicate rows across restarts
+  try {
+    const existing = await readCommunityEvents();
+    const alreadyExists = existing.some(
+      (ev) =>
+        ev.dateKey === input.dateKey &&
+        ev.path === targetPath &&
+        ev.visitorId === input.visitorId
+    );
+    if (alreadyExists) {
+      recordedDzikirDoneKeys.add(dedupKey);
+      return { recorded: false };
+    }
+  } catch {
+    // Proceed to persist if read fails
+  }
+
+  const now = new Date();
+  const ev: StoredVisitEvent = {
+    id: `dz_${Date.now().toString(36)}_${crypto.randomBytes(5).toString('hex')}`,
+    visitorId: input.visitorId,
+    sessionId: input.sessionId,
+    path: targetPath,
+    pageLabel: input.kind === 'pagi' ? 'Selesai Dzikir Pagi' : 'Selesai Dzikir Petang',
+    dateKey: input.dateKey,
+    hour: now.getHours(),
+    deviceType: input.deviceType,
+    osFamily: input.osFamily,
+    appMode: input.appMode,
+    referrerHost: 'internal',
+    city: '',
+    isNewVisitor: false,
+    createdAtMs: Date.now(),
+    durationSec: 0,
+  };
+
+  const { cfg: gasCfg } = getGasConfig();
+  if (gasCfg) {
+    await callGasWebApp(gasCfg, 'recordHit', { event: ev });
+  } else {
+    const store = await readStore(true);
+    await writeStore({
+      ...store,
+      totalHits: store.totalHits + 1,
+      events: [ev, ...store.events].slice(0, MAX_EVENTS),
+    });
+  }
+
+  recordedDzikirDoneKeys.add(dedupKey);
+  rememberRecentHit(ev);
+  return { recorded: true };
+}
+

@@ -46,7 +46,11 @@ import {
   type DzikirKind,
 } from '../utils/dzikirStorage';
 import { getDzikirItems, subscribeDzikirTargets } from '../utils/dzikirTargets';
-import { fetchCommunityStats, type CommunityStats } from '../utils/misykatApi';
+import {
+  fetchCommunityStats,
+  subscribeCommunityStats,
+  type CommunityStats,
+} from '../utils/misykatApi';
 import {
   autoDetectGpsIfNeeded,
   detectGpsLocation,
@@ -315,18 +319,24 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
     let active = true;
     const load = () => {
       if (document.visibilityState === 'visible') {
-        fetchCommunityStats().then((data) => {
+        fetchCommunityStats(toDateKey(new Date())).then((data) => {
           if (active && data) setCommunity(data);
         });
       }
     };
     load();
-    const timer = window.setInterval(load, 60000);
+    const timer = window.setInterval(load, 15000);
+    window.addEventListener('focus', load);
     document.addEventListener('visibilitychange', load);
+    const unsubCommunity = subscribeCommunityStats((stats) => {
+      if (active) setCommunity(stats);
+    });
     return () => {
       active = false;
       window.clearInterval(timer);
+      window.removeEventListener('focus', load);
       document.removeEventListener('visibilitychange', load);
+      unsubCommunity();
     };
   }, [isToday]);
 

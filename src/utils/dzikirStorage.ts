@@ -1,4 +1,5 @@
 import { getDzikirItems } from './dzikirTargets';
+import { reportDzikirCompletion } from './misykatApi';
 import { getPrayerTimes, getStoredLocation, toDateKey } from './prayerAndHijri';
 
 const DAILY_LOG_KEY = 'dzikir_daily_log';
@@ -214,6 +215,7 @@ function markKindDoneIfComplete(kind: DzikirKind, ratio: number): void {
     localStorage.setItem(DAILY_LOG_KEY, JSON.stringify(log));
     saveSessionMeta(today, kind, activeSource ?? 'app');
   }
+  void reportDzikirCompletion(kind, today);
 }
 
 function updateDailyRecap(dateKey: string, pagiRatio: number, petangRatio: number): void {
@@ -258,11 +260,15 @@ export function syncTodayDzikirProgress(): {
   challengeDay: number | null;
 } {
   ensureTodayProgressFresh();
+  const today = toDateKey(new Date());
   const pagi = getDzikirProgressRatio('Dzikir Pagi');
   const petang = getDzikirProgressRatio('Dzikir Petang');
-  updateDailyRecap(toDateKey(new Date()), pagi, petang);
+  updateDailyRecap(today, pagi, petang);
   markKindDoneIfComplete('pagi', pagi);
   markKindDoneIfComplete('petang', petang);
+  const todayLog = getDzikirDailyLog()[today];
+  if (todayLog?.pagi) void reportDzikirCompletion('pagi', today);
+  if (todayLog?.petang) void reportDzikirCompletion('petang', today);
   const challengeDay = checkChallengeToday();
   return { pagi, petang, challengeDay };
 }

@@ -1,4 +1,6 @@
 import { INITIAL_YOUTUBE_IDS } from '../data/dzikirData';
+import { toDateKey } from './prayerAndHijri';
+import { getCommunityClientContext } from './visitorAnalytics';
 
 export interface CommunityStats {
   pagiDone: number;
@@ -9,6 +11,8 @@ export interface CommunityStats {
 
 const MANIFEST_CACHE_KEY = 'cache:dzikir_audio_manifest';
 const MANIFEST_TTL_MS = 216e5; // 6 hours
+const COMMUNITY_SYNCED_KEY = 'dzikir_community_synced_v1';
+const COMMUNITY_EVENT_NAME = 'dzikir:community-updated';
 
 interface ManifestCache {
   at: number;
@@ -18,6 +22,7 @@ interface ManifestCache {
 const listeners = new Set<() => void>();
 let manifestCache: ManifestCache = loadInitialManifest();
 let inflightManifest: Promise<void> | null = null;
+const inflightCommunitySync = new Set<string>();
 
 function loadInitialManifest(): ManifestCache {
   try {
@@ -76,19 +81,110 @@ export async function refreshYouTubeManifest(): Promise<void> {
   return inflightManifest;
 }
 
-export async function fetchCommunityStats(): Promise<CommunityStats | null> {
+function parseCommunityPayload(raw: unknown): CommunityStats | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  if (!obj.success || !obj.data || typeof obj.data !== 'object') return null;
+  const d = obj.data as Record<string, unknown>;
+  return {
+    pagiDone: Number(d.pagiDone ?? 0),
+    petangDone: Number(d.petangDone ?? 0),
+    activePagi: Number(d.activePagi ?? 0),
+    activePetang: Number(d.activePetang ?? 0),
+  };
+}
+
+export async function fetchCommunityStats(
+  dateKey: string = toDateKey(new Date())
+): Promise<CommunityStats | null> {
   try {
-    const res = await fetch('/api/v1/dzikir/community');
+    const res = await fetch(
+      `/api/v1/dzikir/community?dateKey=${encodeURIComponent(dateKey)}&_t=${Date.now()}`,
+      { cache: 'no-store' }
+    );
     if (!res.ok) return null;
     const json = await res.json();
-    if (!json?.success || !json?.data) return null;
-    return {
-      pagiDone: Number(json.data.pagiDone ?? 0),
-      petangDone: Number(json.data.petangDone ?? 0),
-      activePagi: Number(json.data.activePagi ?? 0),
-      activePetang: Number(json.data.activePetang ?? 0),
-    };
+    return parseCommunityPayload(json);
   } catch {
     return null;
+  }
+}
+
+export function subscribeCommunityStats(fn: (stats: CommunityStats) => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const onUpdate = (e: Event) => {
+    const detail = (e as CustomEvent<CommunityStats>).detail;
+    if (detail) fn(detail);
+  };
+  window.addEventListener(COMMUNITY_EVENT_NAME, onUpdate);
+  return () => {
+    window.removeEventListener(COMMUNITY_EVENT_NAME, onUpdate);
+  };
+}
+
+export async function reportDzikirCompletion(
+  kind: 'pagi' | 'petang',
+  dateKey: string = toDateKey(new Date())
+): Promise<void> {
+  if (typeof window === 'undefined') return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
+  try {
+    const raw = localStorage.getItem(COMMUNITY_SYNCED_KEY);
+    const parsed = raw
+      ? (JSON.parse(raw) as { dateKey?: string; pagi?: boolean; petang?: boolean })
+      : {};
+    if (parsed.dateKey === dateKey && parsed[kind] === true) {
+      return;
+    }
+  } catch {
+    // ignore storage errors
+  }
+
+  const syncKey = `${dateKey}:${kind}`;
+  if (inflightCommunitySync.has(syncKey)) return;
+  inflightCommunitySync.add(syncKey);
+
+  try {
+    const ctx = getCommunityClientContext();
+    const res = await fetch('/api/v1/dzikir/community', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        kind,
+        dateKey,
+        visitorId: ctx.visitorId,
+        sessionId: ctx.sessionId,
+        deviceType: ctx.deviceType,
+        osFamily: ctx.osFamily,
+        appMode: ctx.appMode,
+      }),
+      keepalive: true,
+    });
+    if (!res.ok) return;
+    const json = await res.json().catch(() => null);
+    if (json?.success) {
+      try {
+        const raw = localStorage.getItem(COMMUNITY_SYNCED_KEY);
+        const prev = raw
+          ? (JSON.parse(raw) as { dateKey?: string; pagi?: boolean; petang?: boolean })
+          : {};
+        const next =
+          prev.dateKey === dateKey
+            ? { ...prev, dateKey, [kind]: true }
+            : { dateKey, [kind]: true };
+        localStorage.setItem(COMMUNITY_SYNCED_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      const stats = parseCommunityPayload(json);
+      if (stats) {
+        window.dispatchEvent(new CustomEvent(COMMUNITY_EVENT_NAME, { detail: stats }));
+      }
+    }
+  } catch {
+    // Silent background sync
+  } finally {
+    inflightCommunitySync.delete(syncKey);
   }
 }

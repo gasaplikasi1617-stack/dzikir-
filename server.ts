@@ -6,6 +6,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
 import ownerAnalyticsHandler from './api/owner-analytics';
+import dzikirCommunityHandler from './api/v1/dzikir/community';
 import quranSurahHandler from './api/quran/surah';
 
 // Ensure Node fetch prefers IPv4 in Cloud Run so external OSM/OSRM calls never stall on IPv6
@@ -96,21 +97,9 @@ async function startServer() {
 
   app.use(express.json());
 
-  // Proxy live community stats from Misykat without CORS issues
-  app.get('/api/v1/dzikir/community', async (_req, res) => {
-    try {
-      const upstream = await fetch('https://misykat.org/api/v1/dzikir/community', {
-        signal: AbortSignal.timeout(5000),
-      });
-      if (!upstream.ok) throw new Error(`HTTP ${upstream.status}`);
-      const json = await upstream.json();
-      res.json(json);
-    } catch {
-      res.json({
-        success: true,
-        data: { pagiDone: 0, petangDone: 0, activePagi: 0, activePetang: 0 },
-      });
-    }
+  // Live community dzikir stats backed by Google Apps Script (shared with Vercel /api/v1/dzikir/community)
+  app.all('/api/v1/dzikir/community', async (req, res) => {
+    await dzikirCommunityHandler(req, res);
   });
 
   // Proxy dzikir audio / YouTube manifest from Misykat
