@@ -1,3 +1,24 @@
+import {
+  Ban,
+  Bell,
+  BellOff,
+  Calendar,
+  Check,
+  CheckCheck,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Compass,
+  Flame,
+  HelpCircle,
+  Landmark,
+  Moon,
+  MoonStar,
+  Settings,
+  Sun,
+  Timer,
+  Users,
+} from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AdzanSettingsSheet } from '../components/AdzanSettingsSheet';
@@ -78,7 +99,7 @@ function DurasiDzikirCard() {
   return (
     <div className="mt-4 rounded-2xl bg-white p-4 shadow-sm">
       <div className="flex items-center gap-2">
-        <i className="ri-timer-line" style={{ fontSize: 20, color: NAVY }} />
+        <Timer size={19} strokeWidth={1.75} style={{ color: NAVY }} />
         <p className="flex-1 text-base font-bold" style={{ color: NAVY }}>
           Durasi Dzikir
         </p>
@@ -103,7 +124,7 @@ function DurasiDzikirCard() {
         {rows.map(({ label, icon, stat }) => (
           <div key={label} className="rounded-xl p-3" style={{ backgroundColor: `${NAVY}0f` }}>
             <p className="flex items-center gap-1 text-xs font-semibold text-gray-600">
-              <i className={icon} style={{ fontSize: 14, color: GOLD }} /> {label}
+              <MisykatIcon name={icon} size={14} color={GOLD} /> {label}
             </p>
             {stat ? (
               <>
@@ -430,7 +451,7 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
             onClick={() => setTourOpen(true)}
             className="p-2 text-white/85 active:bg-white/10"
           >
-            <i className="ri-question-line" style={{ fontSize: 18 }} />
+            <HelpCircle size={18} strokeWidth={1.75} />
           </button>
         </div>
       }
@@ -457,7 +478,7 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
                   className="flex h-10 w-10 items-center justify-center rounded-lg bg-white shadow-sm"
                   aria-label="Hari sebelumnya"
                 >
-                  <i className="ri-arrow-left-s-line text-gray-700" style={{ fontSize: 22 }} />
+                  <ChevronLeft size={20} strokeWidth={1.75} className="text-gray-700" />
                 </button>
                 <button
                   type="button"
@@ -465,9 +486,10 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
                   className="relative flex h-10 flex-1 items-center justify-center rounded-lg bg-white px-4 shadow-sm active:scale-95"
                   style={{ transition: 'transform 150ms ease-in-out' }}
                 >
-                  <i
-                    className="ri-calendar-line absolute left-4 text-gray-700"
-                    style={{ fontSize: 18 }}
+                  <Calendar
+                    size={17}
+                    strokeWidth={1.75}
+                    className="absolute left-4 text-gray-700"
                   />
                   <span className="text-sm font-semibold text-gray-800">
                     {isToday ? 'HARI INI' : FULL_DATE_FMT.format(selectedDate)}
@@ -481,9 +503,10 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
                   style={{ backgroundColor: isToday ? undefined : '#fff' }}
                   aria-label="Hari berikutnya"
                 >
-                  <i
-                    className="ri-arrow-right-s-line"
-                    style={{ fontSize: 22, color: isToday ? '#9ca3af' : '#374151' }}
+                  <ChevronRight
+                    size={20}
+                    strokeWidth={1.75}
+                    style={{ color: isToday ? '#9ca3af' : '#374151' }}
                   />
                 </button>
               </div>
@@ -510,7 +533,7 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
                       className="mb-1 flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs"
                       style={{ backgroundColor: GOLD, color: NAVY, fontWeight: 700 }}
                     >
-                      <i className="ri-fire-fill" />
+                      <Flame size={14} strokeWidth={1.75} />
                       {streakStats.current} hari beruntun
                     </span>
                   )}
@@ -528,7 +551,7 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
                     className="mt-2 flex items-center gap-1.5 truncate rounded-lg px-2.5 py-1 text-[11px] font-semibold"
                     style={{ backgroundColor: 'rgba(232,185,48,0.18)', color: GOLD }}
                   >
-                    <i className="ri-fire-line shrink-0" style={{ fontSize: 13 }} />
+                    <Flame size={13} strokeWidth={1.75} className="shrink-0" />
                     <span className="truncate">{streakReminder}</span>
                   </p>
                 )}
@@ -563,17 +586,11 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
                           Sholat {nextPrayer.next.label}
                         </span>
                         <span className="mt-0.5 flex items-center gap-1 text-[11px] font-bold">
-                          <i
-                            className={
-                              adzanSettings.enabled
-                                ? 'ri-notification-3-fill'
-                                : 'ri-notification-off-line'
-                            }
-                            style={{
-                              fontSize: 13,
-                              color: adzanSettings.enabled ? '#059669' : '#9ca3af',
-                            }}
-                          />
+                          {adzanSettings.enabled ? (
+                            <Bell size={13} strokeWidth={1.75} style={{ color: '#059669' }} />
+                          ) : (
+                            <BellOff size={13} strokeWidth={1.75} style={{ color: '#9ca3af' }} />
+                          )}
                           <span style={{ color: adzanSettings.enabled ? '#059669' : '#6b7280' }}>
                             {adzanSettings.enabled ? 'Popup Adzan Aktif' : 'Popup Adzan Nonaktif'}
                           </span>
@@ -601,7 +618,7 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
                       onClick={() => setShowAdzanSettings(true)}
                       className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gray-100 text-gray-700 active:scale-95"
                     >
-                      <i className="ri-settings-3-line" style={{ fontSize: 18, color: NAVY }} />
+                      <Settings size={18} strokeWidth={1.75} style={{ color: NAVY }} />
                     </button>
                   </div>
 
@@ -617,7 +634,7 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
                         className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white"
                         style={{ backgroundColor: '#059669' }}
                       >
-                        <i className="ri-compass-3-line" style={{ fontSize: 20 }} />
+                        <Compass size={20} strokeWidth={1.75} />
                       </span>
                       <span className="min-w-0 flex-1">
                         <span
@@ -645,7 +662,7 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
                         className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
                         style={{ backgroundColor: NAVY, color: GOLD }}
                       >
-                        <i className="ri-map-pin-2-fill" style={{ fontSize: 19 }} />
+                        <Landmark size={19} strokeWidth={1.75} />
                       </span>
                       <span className="min-w-0 flex-1">
                         <span
@@ -708,10 +725,7 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
                             Lanjut
                           </button>
                         ) : (
-                          <i
-                            className="ri-arrow-right-s-line shrink-0 text-gray-400"
-                            style={{ fontSize: 20 }}
-                          />
+                          <ChevronRight size={19} strokeWidth={1.75} className="shrink-0 text-gray-400" />
                         )}
                       </div>
                     );
@@ -733,14 +747,11 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
                           backgroundColor: fastBannerTarget.info.primaryColor ?? '#059669',
                         }}
                       >
-                        <i
-                          className={
-                            fastBannerTarget.info.isHaram
-                              ? 'ri-forbid-2-line'
-                              : 'ri-moon-clear-fill'
-                          }
-                          style={{ fontSize: 20 }}
-                        />
+                        {fastBannerTarget.info.isHaram ? (
+                          <Ban size={19} strokeWidth={1.75} />
+                        ) : (
+                          <MoonStar size={19} strokeWidth={1.75} />
+                        )}
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wide">
@@ -794,10 +805,7 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
                           )}
                         </span>
                       </span>
-                      <i
-                        className="ri-arrow-right-s-line shrink-0 text-gray-400"
-                        style={{ fontSize: 20 }}
-                      />
+                      <ChevronRight size={19} strokeWidth={1.75} className="shrink-0 text-gray-400" />
                     </button>
                   )}
                 </div>
@@ -809,7 +817,7 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
                   className="mt-3 rounded-2xl bg-white px-3 py-2.5 shadow-sm"
                 >
                   <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-gray-400">
-                    <i className="ri-group-line" style={{ fontSize: 12, color: NAVY }} />
+                    <Users size={12} strokeWidth={1.75} style={{ color: NAVY }} />
                     Seluruh pengguna hari ini
                   </p>
                   <div className="mt-1.5 grid grid-cols-2 gap-2">
@@ -845,7 +853,11 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
                             }}
                           >
                             <p className="flex items-center gap-1 text-[10px] font-bold text-gray-500">
-                              <i className={row.icon} style={{ fontSize: 12, color: '#C99A1E' }} />
+                              {row.kind === 'pagi' ? (
+                                <Sun size={12} strokeWidth={1.75} style={{ color: '#C99A1E' }} />
+                              ) : (
+                                <Moon size={12} strokeWidth={1.75} style={{ color: '#C99A1E' }} />
+                              )}
                               {row.label}
                               <span
                                 className="ml-auto font-semibold"
@@ -1080,7 +1092,7 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
                           }
                         >
                           {isEarly && !isEarlyConfirm && (
-                            <i className="ri-time-line" style={{ fontSize: 14 }} />
+                            <Clock size={13} strokeWidth={1.75} />
                           )}
                           {isToday
                             ? done
@@ -1098,7 +1110,7 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
                               ? 'Batalkan'
                               : 'Tandai selesai'}
                           {!(isEarly && !isEarlyConfirm) && (
-                            <i className="ri-arrow-right-s-line" style={{ fontSize: 16 }} />
+                            <ChevronRight size={15} strokeWidth={1.75} />
                           )}
                         </span>
 
@@ -1164,10 +1176,10 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
                         }}
                       >
                         {state === 'full' && (
-                          <i className="ri-check-double-line text-white" style={{ fontSize: 13 }} />
+                          <CheckCheck size={13} strokeWidth={1.75} className="text-white" />
                         )}
                         {state === 'half' && (
-                          <i className="ri-check-line" style={{ fontSize: 13, color: NAVY }} />
+                          <Check size={13} strokeWidth={2} style={{ color: NAVY }} />
                         )}
                       </span>
                       <span
@@ -1204,7 +1216,7 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
             <>
               <div className="rounded-2xl bg-white p-4 shadow-sm">
                 <div className="flex items-center gap-2">
-                  <i className="ri-fire-fill" style={{ fontSize: 20, color: '#F97316' }} />
+                  <Flame size={19} strokeWidth={1.75} style={{ color: '#F97316' }} />
                   <p className="text-base font-bold" style={{ color: NAVY }}>
                     Statistik Dzikir
                   </p>
@@ -1249,10 +1261,10 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
                           }}
                         >
                           {state === 'full' && (
-                            <i className="ri-check-double-line text-white" style={{ fontSize: 14 }} />
+                            <CheckCheck size={14} strokeWidth={1.75} className="text-white" />
                           )}
                           {state === 'half' && (
-                            <i className="ri-check-line" style={{ fontSize: 14, color: NAVY }} />
+                            <Check size={14} strokeWidth={2} style={{ color: NAVY }} />
                           )}
                         </span>
                         <span

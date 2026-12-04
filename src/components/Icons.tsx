@@ -1,148 +1,155 @@
+import {
+  ArrowLeft,
+  ArrowRight,
+  Ban,
+  Bell,
+  BellOff,
+  BookHeart,
+  BookOpen,
+  Calendar,
+  CalendarCheck,
+  Check,
+  CheckCheck,
+  CheckCircle2,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  CircleDot,
+  Clock,
+  Compass,
+  Feather,
+  Flame,
+  HandHeart,
+  Heart,
+  HelpCircle,
+  Landmark,
+  LayoutGrid,
+  MapPin,
+  Moon,
+  MoonStar,
+  Search,
+  Settings,
+  ShieldCheck,
+  SlidersHorizontal,
+  Smartphone,
+  Sun,
+  Sunrise,
+  Sunset,
+  Timer,
+  Users,
+  X,
+  type LucideProps,
+} from 'lucide-react';
 import type React from 'react';
 
-interface SvgIconProps extends React.SVGProps<SVGSVGElement> {
-  size?: number;
-}
+type IconProps = LucideProps & { size?: number };
 
-const strokeProps = (size = 22) => ({
-  width: size,
-  height: size,
-  viewBox: '0 0 24 24',
-  fill: 'none',
-  stroke: 'currentColor',
-  strokeWidth: 1.8,
-  strokeLinecap: 'round' as const,
-  strokeLinejoin: 'round' as const,
-});
+const DEFAULT_STROKE = 1.75;
 
-export const IconShalat = ({ size, ...rest }: SvgIconProps) => (
-  <svg {...strokeProps(size)} {...rest}>
-    <path d="M12 3l-2 3h4l-2-3Z" />
-    <path d="M6 10a6 6 0 0 1 12 0" />
-    <path d="M3 21h18" />
-    <path d="M5 21v-7h14v7" />
-    <path d="M9 21v-4h6v4" />
-  </svg>
+export const IconShalat = ({ size = 22, strokeWidth = DEFAULT_STROKE, ...rest }: IconProps) => (
+  <Clock size={size} strokeWidth={strokeWidth} {...rest} />
 );
 
-export const IconQuran = ({ size, ...rest }: SvgIconProps) => (
-  <svg {...strokeProps(size)} {...rest}>
-    <path d="M2 6s1.5-2 5-2 5 2 5 2v14s-1.5-1-5-1-5 1-5 1V6Z" />
-    <path d="M12 6s1.5-2 5-2 5 2 5 2v14s-1.5-1-5-1-5 1-5 1V6Z" />
-  </svg>
+export const IconQuran = ({ size = 22, strokeWidth = DEFAULT_STROKE, ...rest }: IconProps) => (
+  <BookOpen size={size} strokeWidth={strokeWidth} {...rest} />
 );
 
-export const IconDzikir = ({ size, ...rest }: SvgIconProps) => (
-  <svg {...strokeProps(size)} {...rest}>
-    <circle cx="12" cy="5" r="2" />
-    <circle cx="6.5" cy="8" r="2" />
-    <circle cx="17.5" cy="8" r="2" />
-    <circle cx="5" cy="14" r="2" />
-    <circle cx="19" cy="14" r="2" />
-    <circle cx="8" cy="19" r="2" />
-    <circle cx="16" cy="19" r="2" />
-  </svg>
+export const IconDzikir = ({ size = 22, strokeWidth = DEFAULT_STROKE, ...rest }: IconProps) => (
+  <BookHeart size={size} strokeWidth={strokeWidth} {...rest} />
 );
 
-export const IconPuasa = ({ size, ...rest }: SvgIconProps) => (
-  <svg {...strokeProps(size)} {...rest}>
-    <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-  </svg>
+export const IconPuasa = ({ size = 22, strokeWidth = DEFAULT_STROKE, ...rest }: IconProps) => (
+  <Moon size={size} strokeWidth={strokeWidth} {...rest} />
 );
 
-export const IconInfak = ({ size, ...rest }: SvgIconProps) => (
-  <svg {...strokeProps(size)} {...rest}>
-    <path d="M11 14h2a2 2 0 1 0 0-4h-3c-.6 0-1.1.2-1.4.6L3 16" />
-    <path d="M7 20l1.6-1.4c.3-.4.8-.6 1.4-.6h4c1.1 0 2.1-.4 2.8-1.2l4.6-4.4a2 2 0 0 0-2.75-2.91l-3.65 3.1" />
-    <path d="M2 15h3v5H2z" />
-    <path d="M12 6V3" />
-    <path d="M9.5 4.2 12 3l2.5 1.2" />
-  </svg>
+export const IconInfak = ({ size = 22, strokeWidth = DEFAULT_STROKE, ...rest }: IconProps) => (
+  <HandHeart size={size} strokeWidth={strokeWidth} {...rest} />
 );
 
-export const IconSun = ({ size, ...rest }: SvgIconProps) => (
-  <svg {...strokeProps(size)} {...rest}>
-    <circle cx="12" cy="12" r="3.6" />
-    <path d="M12 3.5v2" />
-    <path d="M12 18.5v2" />
-    <path d="M3.5 12h2" />
-    <path d="M18.5 12h2" />
-    <path d="M6 6l1.4 1.4" />
-    <path d="M16.6 16.6 18 18" />
-    <path d="M18 6l-1.4 1.4" />
-    <path d="M7.4 16.6 6 18" />
-  </svg>
+export const IconSun = ({ size = 22, strokeWidth = DEFAULT_STROKE, ...rest }: IconProps) => (
+  <Sun size={size} strokeWidth={strokeWidth} {...rest} />
 );
 
-export const IconMoonClear = ({ size, ...rest }: SvgIconProps) => (
-  <svg {...strokeProps(size)} {...rest}>
-    <path d="M19.5 13.5A7.5 7.5 0 0 1 10.5 4.5 7.5 7.5 0 1 0 19.5 13.5Z" />
-    <path d="M17 4.5l.6 1.6 1.6.6-1.6.6-.6 1.6-.6-1.6-1.6-.6 1.6-.6.6-1.6Z" />
-  </svg>
+export const IconMoonClear = ({ size = 22, strokeWidth = DEFAULT_STROKE, ...rest }: IconProps) => (
+  <MoonStar size={size} strokeWidth={strokeWidth} {...rest} />
 );
 
-export const IconCalendar = ({ size, ...rest }: SvgIconProps) => (
-  <svg {...strokeProps(size)} {...rest}>
-    <rect x="4" y="5" width="16" height="16" rx="2" />
-    <path d="M8 3v4M16 3v4M4 9.5h16" />
-    <path d="M12.9 12.8a2.9 2.9 0 1 0 2.6 4.2 3.4 3.4 0 0 1-2.6-4.2Z" />
-  </svg>
+export const IconCalendar = ({ size = 22, strokeWidth = DEFAULT_STROKE, ...rest }: IconProps) => (
+  <Calendar size={size} strokeWidth={strokeWidth} {...rest} />
 );
 
-export const IconCalendarCheck = ({ size, ...rest }: SvgIconProps) => (
-  <svg {...strokeProps(size)} {...rest}>
-    <rect x="4" y="5" width="16" height="16" rx="2" />
-    <path d="M8 3v4M16 3v4M4 9.5h16" />
-    <path d="M9 14.8l2 2 4-4.2" />
-  </svg>
+export const IconCalendarCheck = ({ size = 22, strokeWidth = DEFAULT_STROKE, ...rest }: IconProps) => (
+  <CalendarCheck size={size} strokeWidth={strokeWidth} {...rest} />
 );
 
-export const IconTasbihBead = ({ size, ...rest }: SvgIconProps) => (
-  <svg {...strokeProps(size)} {...rest}>
-    <circle cx="12" cy="10" r="6.2" />
-    <path d="M12 16.2v2.2" />
-    <circle cx="12" cy="20" r="1.5" />
-    <path d="M12 3.8h.01" strokeWidth={2.4} />
-  </svg>
+export const IconTasbihBead = ({ size = 22, strokeWidth = DEFAULT_STROKE, ...rest }: IconProps) => (
+  <CircleDot size={size} strokeWidth={strokeWidth} {...rest} />
 );
 
-export const IconKiblat = ({ size, ...rest }: SvgIconProps) => (
-  <svg {...strokeProps(size)} {...rest}>
-    <circle cx="12" cy="12" r="9" />
-    <polygon points="15.8,8.2 13.4,13.4 8.2,15.8 10.6,10.6" />
-    <path d="M12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21" />
-  </svg>
+export const IconKiblat = ({ size = 22, strokeWidth = DEFAULT_STROKE, ...rest }: IconProps) => (
+  <Compass size={size} strokeWidth={strokeWidth} {...rest} />
 );
 
-export const IconMasjid = ({ size, ...rest }: SvgIconProps) => (
-  <svg {...strokeProps(size)} {...rest}>
-    <path d="M12 2.5v2" />
-    <path d="M8 10a4 4 0 0 1 8 0" />
-    <path d="M4 21v-8h16v8" />
-    <path d="M2 21h20" />
-    <path d="M10 21v-4a2 2 0 0 1 4 0v4" />
-    <path d="M6.5 10V7.5M17.5 10V7.5" />
-  </svg>
+export const IconMasjid = ({ size = 22, strokeWidth = DEFAULT_STROKE, ...rest }: IconProps) => (
+  <Landmark size={size} strokeWidth={strokeWidth} {...rest} />
 );
 
-const ICON_MAP: Record<string, React.ComponentType<SvgIconProps>> = {
-  'ri-ancient-pavilion-line': IconShalat,
-  'ri-book-open-line': IconQuran,
-  'ri-sparkling-line': IconDzikir,
-  'ri-sparkling-2-line': IconDzikir,
-  'ri-moon-clear-line': IconPuasa,
-  'ri-moon-clear-fill': IconPuasa,
-  'ri-moon-line': IconPuasa,
-  'ri-moon-fill': IconMoonClear,
-  'ri-hand-heart-line': IconInfak,
-  'ri-sun-line': IconSun,
-  'ri-sun-fill': IconSun,
-  'ri-calendar-line': IconCalendar,
-  'ri-calendar-2-line': IconCalendar,
-  'ri-calendar-check-line': IconCalendarCheck,
-  'ri-donut-chart-line': IconTasbihBead,
-  'ri-compass-3-line': IconKiblat,
-  'ri-mosque-line': IconMasjid,
+const ICON_MAP: Record<string, React.ComponentType<IconProps>> = {
+  'ri-ancient-pavilion-line': Clock,
+  'ri-book-open-line': BookOpen,
+  'ri-book-open-fill': BookOpen,
+  'ri-sparkling-line': BookHeart,
+  'ri-sparkling-2-line': BookHeart,
+  'ri-sparkling-2-fill': BookHeart,
+  'ri-moon-clear-line': MoonStar,
+  'ri-moon-clear-fill': MoonStar,
+  'ri-moon-line': Moon,
+  'ri-moon-fill': Moon,
+  'ri-moon-foggy-line': Moon,
+  'ri-haze-line': Sunrise,
+  'ri-sun-foggy-line': Sunrise,
+  'ri-sun-cloudy-line': Sunset,
+  'ri-hand-heart-line': HandHeart,
+  'ri-sun-line': Sun,
+  'ri-sun-fill': Sun,
+  'ri-calendar-line': Calendar,
+  'ri-calendar-2-line': Calendar,
+  'ri-calendar-check-line': CalendarCheck,
+  'ri-donut-chart-line': CircleDot,
+  'ri-compass-3-line': Compass,
+  'ri-mosque-line': Landmark,
+  'ri-heart-3-line': Heart,
+  'ri-shield-check-line': ShieldCheck,
+  'ri-leaf-line': Feather,
+  'ri-checkbox-circle-fill': CheckCircle2,
+  'ri-checkbox-circle-line': CheckCircle2,
+  'ri-arrow-left-line': ArrowLeft,
+  'ri-arrow-right-line': ArrowRight,
+  'ri-arrow-left-s-line': ChevronLeft,
+  'ri-arrow-right-s-line': ChevronRight,
+  'ri-arrow-down-s-line': ChevronDown,
+  'ri-arrow-up-s-line': ChevronUp,
+  'ri-settings-3-line': Settings,
+  'ri-sliders-horizontal': SlidersHorizontal,
+  'ri-notification-3-fill': Bell,
+  'ri-notification-3-line': Bell,
+  'ri-notification-off-line': BellOff,
+  'ri-map-pin-2-fill': MapPin,
+  'ri-map-pin-2-line': MapPin,
+  'ri-smartphone-line': Smartphone,
+  'ri-close-line': X,
+  'ri-apps-2-line': LayoutGrid,
+  'ri-search-line': Search,
+  'ri-question-line': HelpCircle,
+  'ri-time-line': Timer,
+  'ri-timer-line': Timer,
+  'ri-group-line': Users,
+  'ri-fire-line': Flame,
+  'ri-fire-fill': Flame,
+  'ri-check-line': Check,
+  'ri-check-double-line': CheckCheck,
+  'ri-forbid-2-line': Ban,
 };
 
 export function MisykatIcon({
@@ -158,11 +165,12 @@ export function MisykatIcon({
   className?: string;
   style?: React.CSSProperties;
 }) {
-  const SvgComp = ICON_MAP[name];
-  if (SvgComp) {
+  const LucideComp = ICON_MAP[name];
+  if (LucideComp) {
     return (
-      <SvgComp
+      <LucideComp
         size={size}
+        strokeWidth={DEFAULT_STROKE}
         className={className}
         style={{ color, flexShrink: 0, ...style }}
       />

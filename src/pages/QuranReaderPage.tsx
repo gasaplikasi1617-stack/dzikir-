@@ -1,3 +1,26 @@
+import {
+  Bookmark,
+  BookOpen,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  Compass,
+  Download,
+  Loader2,
+  MapPin,
+  Pause,
+  PauseCircle,
+  Play,
+  PlayCircle,
+  RefreshCw,
+  Repeat2,
+  Settings,
+  Square,
+  Volume2,
+  WifiOff,
+  X,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { PageShell } from '../components/PageShell';
@@ -585,7 +608,7 @@ export function QuranReaderPage() {
           aria-label="Pengaturan Tampilan & Qari"
           className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/15 text-white active:scale-95"
         >
-          <i className="ri-settings-3-line" style={{ fontSize: 19 }} />
+          <Settings size={19} strokeWidth={1.75} />
         </button>
       }
     >
@@ -690,7 +713,7 @@ export function QuranReaderPage() {
                   onClick={() => setJumpOpen(true)}
                   className={`flex min-h-[40px] items-center gap-1 rounded-xl border px-3 text-xs font-semibold ${cardBg}`}
                 >
-                  <i className="ri-compass-3-line" style={{ fontSize: 15 }} />
+                  <Compass size={15} strokeWidth={1.75} />
                   Ayat
                 </button>
               )}
@@ -709,16 +732,13 @@ export function QuranReaderPage() {
                 className="flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold text-slate-900 active:scale-95 disabled:opacity-60"
                 style={{ backgroundColor: GOLD }}
               >
-                <i
-                  className={
-                    followLoading
-                      ? 'ri-loader-4-line animate-spin'
-                      : followPlaying
-                        ? 'ri-pause-circle-fill'
-                        : 'ri-play-circle-fill'
-                  }
-                  style={{ fontSize: 16 }}
-                />
+                {followLoading ? (
+                  <Loader2 size={16} strokeWidth={1.75} className="animate-spin" />
+                ) : followPlaying ? (
+                  <PauseCircle size={16} strokeWidth={1.75} />
+                ) : (
+                  <PlayCircle size={16} strokeWidth={1.75} />
+                )}
                 <span>{followPlaying ? 'Jeda' : 'Follow Murottal'}</span>
               </button>
             </div>
@@ -745,7 +765,7 @@ export function QuranReaderPage() {
           </div>
         ) : error ? (
           <div className={`rounded-2xl border p-6 text-center ${cardBg}`}>
-            <i className="ri-wifi-off-line text-red-500" style={{ fontSize: 30 }} />
+            <WifiOff size={28} strokeWidth={1.75} className="mx-auto text-red-500" />
             <p className="mt-2 text-sm font-bold">{error}</p>
             <button
               type="button"
@@ -753,7 +773,7 @@ export function QuranReaderPage() {
               className="mt-4 inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 text-xs font-bold text-white"
               style={{ backgroundColor: NAVY }}
             >
-              <i className="ri-refresh-line" style={{ fontSize: 15 }} />
+              <RefreshCw size={15} strokeWidth={1.75} />
               Muat Ulang
             </button>
           </div>
@@ -875,16 +895,13 @@ export function QuranReaderPage() {
                                 : mutedText
                             }`}
                           >
-                            <i
-                              className={
-                                isHafalanAyat && hafalanLoading
-                                  ? 'ri-loader-4-line animate-spin'
-                                  : isHafalanAyat && hafalanPlaying
-                                    ? 'ri-stop-circle-fill'
-                                    : 'ri-repeat-2-line'
-                              }
-                              style={{ fontSize: 18 }}
-                            />
+                            {isHafalanAyat && hafalanLoading ? (
+                              <Loader2 size={17} strokeWidth={1.75} className="animate-spin" />
+                            ) : isHafalanAyat && hafalanPlaying ? (
+                              <Square size={16} strokeWidth={1.75} />
+                            ) : (
+                              <Repeat2 size={17} strokeWidth={1.75} />
+                            )}
                           </button>
 
                           <button
@@ -903,14 +920,11 @@ export function QuranReaderPage() {
                                 : mutedText
                             }`}
                           >
-                            <i
-                              className={
-                                isFollowAyat && followPlaying
-                                  ? 'ri-volume-up-fill'
-                                  : 'ri-play-line'
-                              }
-                              style={{ fontSize: 18 }}
-                            />
+                            {isFollowAyat && followPlaying ? (
+                              <Volume2 size={17} strokeWidth={1.75} />
+                            ) : (
+                              <Play size={17} strokeWidth={1.75} />
+                            )}
                           </button>
 
                           <button
@@ -929,7 +943,7 @@ export function QuranReaderPage() {
                                 : mutedText
                             }`}
                           >
-                            <i className="ri-map-pin-2-line" style={{ fontSize: 17 }} />
+                            <MapPin size={16} strokeWidth={1.75} />
                           </button>
 
                           <button
@@ -944,9 +958,10 @@ export function QuranReaderPage() {
                               isBookmarked ? 'text-amber-500' : mutedText
                             }`}
                           >
-                            <i
-                              className={isBookmarked ? 'ri-bookmark-fill' : 'ri-bookmark-line'}
-                              style={{ fontSize: 17 }}
+                            <Bookmark
+                              size={16}
+                              strokeWidth={1.75}
+                              fill={isBookmarked ? 'currentColor' : 'none'}
                             />
                           </button>
                         </div>
@@ -1021,10 +1036,11 @@ export function QuranReaderPage() {
                             night ? 'text-amber-300' : 'text-[#1E3A5F]'
                           }`}
                         >
-                          <i
-                            className={isTafsirOpen ? 'ri-arrow-up-s-line' : 'ri-book-open-line'}
-                            style={{ fontSize: 15 }}
-                          />
+                          {isTafsirOpen ? (
+                            <ChevronUp size={15} strokeWidth={1.75} />
+                          ) : (
+                            <BookOpen size={15} strokeWidth={1.75} />
+                          )}
                           <span>{isTafsirOpen ? 'Tutup Tafsir' : 'Tafsir Kemenag'}</span>
                         </button>
 
@@ -1036,7 +1052,7 @@ export function QuranReaderPage() {
                             download={`QS-${verse.surahNumber}-Ayat-${verse.nomorAyat}.mp3`}
                             className={`flex min-h-[40px] items-center gap-1 font-medium ${mutedText} hover:underline`}
                           >
-                            <i className="ri-download-2-line" style={{ fontSize: 14 }} />
+                            <Download size={14} strokeWidth={1.75} />
                             <span>Audio Ayat</span>
                           </a>
                         )}
@@ -1157,7 +1173,7 @@ export function QuranReaderPage() {
                   onClick={() => navigate(`/alquran/${Math.max(1, surah.nomor - 1)}`)}
                   className={`flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border text-xs font-bold disabled:opacity-40 ${cardBg}`}
                 >
-                  <i className="ri-arrow-left-s-line" style={{ fontSize: 16 }} />
+                  <ChevronLeft size={16} strokeWidth={1.75} />
                   Surah Sebelumnya
                 </button>
                 <button
@@ -1168,7 +1184,7 @@ export function QuranReaderPage() {
                   style={{ backgroundColor: NAVY }}
                 >
                   Surah Berikutnya
-                  <i className="ri-arrow-right-s-line" style={{ fontSize: 16 }} />
+                  <ChevronRight size={16} strokeWidth={1.75} />
                 </button>
               </div>
             )}
@@ -1181,7 +1197,7 @@ export function QuranReaderPage() {
                   onClick={() => navigate(`/alquran/halaman/${Math.max(1, mushafPageNum - 1)}`)}
                   className={`flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border text-xs font-bold disabled:opacity-40 ${cardBg}`}
                 >
-                  <i className="ri-arrow-left-s-line" style={{ fontSize: 16 }} />
+                  <ChevronLeft size={16} strokeWidth={1.75} />
                   Hal. {Math.max(1, mushafPageNum - 1)}
                 </button>
                 <button
@@ -1192,7 +1208,7 @@ export function QuranReaderPage() {
                   style={{ backgroundColor: NAVY }}
                 >
                   Hal. {Math.min(604, mushafPageNum + 1)}
-                  <i className="ri-arrow-right-s-line" style={{ fontSize: 16 }} />
+                  <ChevronRight size={16} strokeWidth={1.75} />
                 </button>
               </div>
             )}
@@ -1218,7 +1234,7 @@ export function QuranReaderPage() {
                 aria-label="Tutup pratinjau ayat"
                 className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400"
               >
-                <i className="ri-close-line" style={{ fontSize: 18 }} />
+                <X size={18} strokeWidth={1.75} />
               </button>
             </div>
             {inspectedVerse.teksLatin && (
@@ -1235,7 +1251,7 @@ export function QuranReaderPage() {
                 onClick={() => void playHafalanVerse(inspectedVerse)}
                 className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-amber-400 text-xs font-bold text-slate-950"
               >
-                <i className="ri-repeat-2-line" style={{ fontSize: 15 }} />
+                <Repeat2 size={15} strokeWidth={1.75} />
                 Ulangi Ayat
               </button>
               <button
@@ -1244,7 +1260,7 @@ export function QuranReaderPage() {
                 className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl text-xs font-bold text-white"
                 style={{ backgroundColor: NAVY }}
               >
-                <i className="ri-play-fill" style={{ fontSize: 15 }} />
+                <Play size={15} strokeWidth={1.75} />
                 Follow dari Sini
               </button>
             </div>
@@ -1281,16 +1297,13 @@ export function QuranReaderPage() {
                   style={{ backgroundColor: GOLD }}
                   aria-label={hafalanPlaying ? 'Jeda hafalan' : 'Putar hafalan'}
                 >
-                  <i
-                    className={
-                      hafalanLoading
-                        ? 'ri-loader-4-line animate-spin'
-                        : hafalanPlaying
-                          ? 'ri-pause-fill'
-                          : 'ri-play-fill'
-                    }
-                    style={{ fontSize: 20 }}
-                  />
+                  {hafalanLoading ? (
+                    <Loader2 size={19} strokeWidth={1.75} className="animate-spin" />
+                  ) : hafalanPlaying ? (
+                    <Pause size={19} strokeWidth={1.75} />
+                  ) : (
+                    <Play size={19} strokeWidth={1.75} />
+                  )}
                 </button>
 
                 <div className="min-w-0 flex-1">
@@ -1311,7 +1324,7 @@ export function QuranReaderPage() {
                   aria-label="Tutup pemutar hafalan"
                   className={`flex h-11 w-11 items-center justify-center rounded-xl ${mutedText}`}
                 >
-                  <i className="ri-close-line" style={{ fontSize: 20 }} />
+                  <X size={20} strokeWidth={1.75} />
                 </button>
               </div>
 
@@ -1360,16 +1373,13 @@ export function QuranReaderPage() {
                   style={{ backgroundColor: GOLD }}
                   aria-label={followPlaying ? 'Jeda murottal' : 'Putar murottal'}
                 >
-                  <i
-                    className={
-                      followLoading
-                        ? 'ri-loader-4-line animate-spin'
-                        : followPlaying
-                          ? 'ri-pause-fill'
-                          : 'ri-play-fill'
-                    }
-                    style={{ fontSize: 20 }}
-                  />
+                  {followLoading ? (
+                    <Loader2 size={19} strokeWidth={1.75} className="animate-spin" />
+                  ) : followPlaying ? (
+                    <Pause size={19} strokeWidth={1.75} />
+                  ) : (
+                    <Play size={19} strokeWidth={1.75} />
+                  )}
                 </button>
 
                 <div className="min-w-0 flex-1">
@@ -1412,7 +1422,7 @@ export function QuranReaderPage() {
                     aria-label="Unduh murottal surah"
                     className={`flex h-10 w-10 items-center justify-center rounded-xl ${mutedText}`}
                   >
-                    <i className="ri-download-2-line" style={{ fontSize: 17 }} />
+                    <Download size={17} strokeWidth={1.75} />
                   </a>
                 )}
 
@@ -1422,7 +1432,7 @@ export function QuranReaderPage() {
                   aria-label="Tutup murottal"
                   className={`flex h-10 w-10 items-center justify-center rounded-xl ${mutedText}`}
                 >
-                  <i className="ri-close-line" style={{ fontSize: 19 }} />
+                  <X size={19} strokeWidth={1.75} />
                 </button>
               </div>
 
@@ -1474,7 +1484,7 @@ export function QuranReaderPage() {
                 aria-label="Tutup"
                 className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-400"
               >
-                <i className="ri-close-line" style={{ fontSize: 22 }} />
+                <X size={21} strokeWidth={1.75} />
               </button>
             </div>
             <div className="mt-3 grid grid-cols-5 gap-2">
@@ -1528,7 +1538,7 @@ export function QuranReaderPage() {
                 aria-label="Tutup"
                 className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-400"
               >
-                <i className="ri-close-line" style={{ fontSize: 22 }} />
+                <X size={21} strokeWidth={1.75} />
               </button>
             </div>
 
@@ -1676,11 +1686,10 @@ export function QuranReaderPage() {
                           </p>
                         </div>
                         {selected && (
-                          <i
-                            className={`ri-check-line ${
-                              night ? 'text-amber-300' : 'text-[#1E3A5F]'
-                            }`}
-                            style={{ fontSize: 18 }}
+                          <Check
+                            size={18}
+                            strokeWidth={2}
+                            className={night ? 'text-amber-300' : 'text-[#1E3A5F]'}
                           />
                         )}
                       </button>

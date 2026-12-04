@@ -1,3 +1,4 @@
+import { RotateCcw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { PageShell } from '../components/PageShell';
 import { GOLD, NAVY, TASBIH_PRESETS, TASBIH_TARGETS } from '../data/dzikirMeta';
@@ -171,8 +172,8 @@ export function TasbihPage() {
             className="flex h-[62px] w-[62px] flex-col items-center justify-center rounded-xl bg-red-500 text-white shadow-sm"
             aria-label="Reset sesi"
           >
-            <i className="ri-refresh-line" style={{ fontSize: 20 }} />
-            <span className="text-[9px]">Reset</span>
+            <RotateCcw size={18} strokeWidth={1.75} />
+            <span className="mt-0.5 text-[9px]">Reset</span>
           </button>
         </div>
       </div>

@@ -1,3 +1,15 @@
+import {
+  BarChart3,
+  Check,
+  ChevronRight,
+  Lock,
+  MoonStar,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+  Sun,
+  X,
+} from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
@@ -101,13 +113,13 @@ export function DzikirMenuPage() {
             style={{ background: item.gradient }}
           >
             <span className="rounded-xl bg-white/20 p-3">
-              <MisykatIcon name={item.icon} size={28} />
+              <MisykatIcon name={item.icon} size={26} />
             </span>
             <span className="ml-4 flex-1">
               <span className="block text-lg font-bold">{item.title}</span>
               <span className="block text-xs text-white/80">{item.desc}</span>
             </span>
-            <i className="ri-arrow-right-s-line" style={{ fontSize: 24 }} />
+            <ChevronRight size={22} strokeWidth={1.75} />
           </button>
         ))}
 
@@ -125,7 +137,7 @@ export function DzikirMenuPage() {
             className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl"
             style={{ backgroundColor: `${GOLD}26`, color: NAVY }}
           >
-            <i className="ri-sliders-horizontal" style={{ fontSize: 22 }} />
+            <SlidersHorizontal size={21} strokeWidth={1.75} />
           </span>
           <span className="ml-3.5 min-w-0 flex-1">
             <span className="flex items-center gap-1.5 text-sm font-extrabold" style={{ color: NAVY }}>
@@ -145,7 +157,7 @@ export function DzikirMenuPage() {
               Ubah &amp; simpan target jumlah bacaan tiap dzikir Pagi &amp; Petang
             </span>
           </span>
-          <i className="ri-arrow-right-s-line text-gray-400" style={{ fontSize: 22 }} />
+          <ChevronRight size={20} strokeWidth={1.75} className="text-gray-400" />
         </button>
 
         {items.slice(2).map((item) => (
@@ -157,13 +169,13 @@ export function DzikirMenuPage() {
             style={{ background: item.gradient }}
           >
             <span className="rounded-xl bg-white/20 p-3">
-              <MisykatIcon name={item.icon} size={28} />
+              <MisykatIcon name={item.icon} size={26} />
             </span>
             <span className="ml-4 flex-1">
               <span className="block text-lg font-bold">{item.title}</span>
               <span className="block text-xs text-white/80">{item.desc}</span>
             </span>
-            <i className="ri-arrow-right-s-line" style={{ fontSize: 24 }} />
+            <ChevronRight size={22} strokeWidth={1.75} />
           </button>
         ))}
 
@@ -192,7 +204,7 @@ export function DzikirMenuPage() {
               Cara pasang Pengingat Dzikir di layar utama Android &amp; akses offline
             </span>
           </span>
-          <i className="ri-arrow-right-s-line text-gray-400" style={{ fontSize: 22 }} />
+          <ChevronRight size={20} strokeWidth={1.75} className="text-gray-400" />
         </button>
 
         <div className="flex items-center justify-between px-1 pt-2 text-[11px] text-gray-400">
@@ -202,10 +214,11 @@ export function DzikirMenuPage() {
             onClick={() => navigate('/owner')}
             className="flex min-h-[44px] items-center gap-1 px-2 font-semibold text-gray-500 transition-colors hover:text-gray-800"
           >
-            <i
-              className={isOwner ? 'ri-bar-chart-box-line' : 'ri-lock-2-line'}
-              style={{ fontSize: 13 }}
-            />
+            {isOwner ? (
+              <BarChart3 size={14} strokeWidth={1.75} />
+            ) : (
+              <Lock size={14} strokeWidth={1.75} />
+            )}
             <span className="whitespace-nowrap">
               {isOwner ? 'Analisa Owner' : 'Owner'}
             </span>
@@ -325,7 +338,7 @@ function DzikirTargetConfigSheet({ onClose }: { onClose: () => void }) {
               onClick={sheet.close}
               className="rounded-lg p-1.5 text-gray-400 active:bg-gray-100"
             >
-              <i className="ri-close-line" style={{ fontSize: 22 }} />
+              <X size={20} strokeWidth={1.75} />
             </button>
           </div>
 
@@ -341,7 +354,7 @@ function DzikirTargetConfigSheet({ onClose }: { onClose: () => void }) {
                   : { color: '#4b5563' }
               }
             >
-              <i className="ri-sun-line" style={{ fontSize: 15 }} />
+              <Sun size={15} strokeWidth={1.75} />
               Dzikir Pagi ({DZIKIR_PAGI.length})
               {modifiedInPagi > 0 && (
                 <span
@@ -362,7 +375,7 @@ function DzikirTargetConfigSheet({ onClose }: { onClose: () => void }) {
                   : { color: '#4b5563' }
               }
             >
-              <i className="ri-moon-clear-line" style={{ fontSize: 15 }} />
+              <MoonStar size={15} strokeWidth={1.75} />
               Dzikir Petang ({DZIKIR_PETANG.length})
               {modifiedInPetang > 0 && (
                 <span
@@ -377,9 +390,10 @@ function DzikirTargetConfigSheet({ onClose }: { onClose: () => void }) {
 
           {/* Search input */}
           <div className="relative mt-2.5">
-            <i
-              className="ri-search-line pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-              style={{ fontSize: 15 }}
+            <Search
+              size={15}
+              strokeWidth={1.75}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
             />
             <input
               type="text"
@@ -396,7 +410,7 @@ function DzikirTargetConfigSheet({ onClose }: { onClose: () => void }) {
                 onClick={() => setSearchQuery('')}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400"
               >
-                <i className="ri-close-circle-fill" style={{ fontSize: 16 }} />
+                <X size={15} strokeWidth={1.75} />
               </button>
             )}
           </div>
@@ -461,7 +475,7 @@ function DzikirTargetConfigSheet({ onClose }: { onClose: () => void }) {
                         title="Kembalikan ke default"
                         className="flex h-7 items-center gap-1 rounded-lg bg-gray-100 px-2 text-[10px] font-bold text-gray-600 active:scale-95"
                       >
-                        <i className="ri-restart-line" style={{ fontSize: 12 }} />
+                        <RotateCcw size={12} strokeWidth={1.75} />
                         Default
                       </button>
                     )}
@@ -540,7 +554,7 @@ function DzikirTargetConfigSheet({ onClose }: { onClose: () => void }) {
             className="flex items-center justify-center gap-1.5 rounded-xl border border-gray-300 bg-white py-3 text-xs font-extrabold active:scale-[0.98]"
             style={{ color: NAVY }}
           >
-            <i className="ri-refresh-line" style={{ fontSize: 15 }} />
+            <RotateCcw size={15} strokeWidth={1.75} />
             Reset Semua
           </button>
           <button
@@ -549,7 +563,7 @@ function DzikirTargetConfigSheet({ onClose }: { onClose: () => void }) {
             className="flex items-center justify-center gap-1.5 rounded-xl py-3 text-xs font-black shadow-md active:scale-[0.98]"
             style={{ backgroundColor: GOLD, color: NAVY }}
           >
-            <i className="ri-check-line" style={{ fontSize: 16 }} />
+            <Check size={16} strokeWidth={2} />
             Simpan Target
           </button>
         </div>

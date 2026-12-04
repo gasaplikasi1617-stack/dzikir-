@@ -1,3 +1,4 @@
+import { Calendar, Check, CheckCircle2, ChevronLeft, ChevronRight, MoonStar } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { GOLD, NAVY } from '../data/dzikirMeta';
 import { getDzikirDailyLog, showToast } from '../utils/dzikirStorage';
@@ -289,7 +290,7 @@ export function KalenderPuasaSection({
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"
               style={{ backgroundColor: 'rgba(232,185,48,0.22)', color: GOLD }}
             >
-              <i className="ri-moon-clear-fill" style={{ fontSize: 22 }} />
+              <MoonStar size={21} strokeWidth={1.75} />
             </span>
           </div>
 
@@ -316,7 +317,7 @@ export function KalenderPuasaSection({
       {/* 2. Kalender Dzikir & Puasa Sunnah Interaktif */}
       <div className="rounded-2xl bg-white p-4 shadow-sm">
         <div className="flex items-center gap-2">
-          <i className="ri-calendar-2-line shrink-0" style={{ fontSize: 20, color: NAVY }} />
+          <Calendar size={19} strokeWidth={1.75} className="shrink-0" style={{ color: NAVY }} />
           <div className="min-w-0 flex-1">
             <p className="truncate text-base font-extrabold leading-tight" style={{ color: NAVY }}>
               Kalender Dzikir &amp; Puasa
@@ -343,7 +344,7 @@ export function KalenderPuasaSection({
               onClick={() => shiftCalMonth(-1)}
               className="flex h-9 w-9 items-center justify-center rounded-lg bg-gray-100 text-gray-700 active:scale-95"
             >
-              <i className="ri-arrow-left-s-line" style={{ fontSize: 18 }} />
+              <ChevronLeft size={18} strokeWidth={1.75} />
             </button>
             <span
               className="w-[92px] text-center text-xs font-extrabold leading-tight"
@@ -357,7 +358,7 @@ export function KalenderPuasaSection({
               onClick={() => shiftCalMonth(1)}
               className="flex h-9 w-9 items-center justify-center rounded-lg bg-gray-100 text-gray-700 active:scale-95"
             >
-              <i className="ri-arrow-right-s-line" style={{ fontSize: 18 }} />
+              <ChevronRight size={18} strokeWidth={1.75} />
             </button>
           </div>
         </div>
@@ -528,7 +529,7 @@ export function KalenderPuasaSection({
                     style={{ backgroundColor: '#16A34A', color: '#FFFFFF' }}
                     title="Puasa selesai"
                   >
-                    <i className="ri-check-line" style={{ fontSize: 9 }} />
+                    <Check size={9} strokeWidth={2.5} />
                   </span>
                 )}
 
@@ -732,10 +733,7 @@ export function KalenderPuasaSection({
                   : { backgroundColor: NAVY, color: '#ffffff' }
               }
             >
-              <i
-                className={isSelectedFasted ? 'ri-checkbox-circle-fill' : 'ri-checkbox-circle-line'}
-                style={{ fontSize: 16 }}
-              />
+              <CheckCircle2 size={16} strokeWidth={1.75} />
               {isSelectedFasted ? 'Puasa Ditandai Selesai (Ketuk untuk Batal)' : 'Tandai Puasa Selesai'}
             </button>
           )}

@@ -1,3 +1,4 @@
+import { Calendar, Check, CheckCircle2, ChevronDown, Flag, RotateCcw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { GOLD, MISI_DZIKIR_CONFIG, NAVY } from '../data/dzikirMeta';
@@ -98,7 +99,7 @@ export function MisiDzikirCard({
         {challenge && isUpcoming ? (
           <>
             <div className="flex items-center text-[13px]">
-              <i className="ri-flag-fill" style={{ fontSize: 16, color: GOLD }} />
+              <Flag size={16} strokeWidth={1.75} style={{ color: GOLD }} />
               <span className="ml-1.5 font-bold">
                 {title} {challenge.duration} Hari
               </span>
@@ -134,7 +135,7 @@ export function MisiDzikirCard({
         ) : challenge ? (
           <>
             <div className="flex items-center text-[13px]">
-              <i className="ri-flag-fill" style={{ fontSize: 16, color: GOLD }} />
+              <Flag size={16} strokeWidth={1.75} style={{ color: GOLD }} />
               <span className="ml-1.5 font-bold">
                 {title} {challenge.duration} Hari
               </span>
@@ -170,7 +171,7 @@ export function MisiDzikirCard({
                   className="flex items-center gap-1 rounded-md px-2 py-1 font-semibold text-white"
                   style={{ backgroundColor: 'rgba(255,255,255,0.15)' }}
                 >
-                  <i className="ri-calendar-event-line" style={{ fontSize: 12 }} />
+                  <Calendar size={12} strokeWidth={1.75} />
                   Ubah Durasi
                 </button>
               )}
@@ -188,7 +189,7 @@ export function MisiDzikirCard({
                 className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-bold"
                 style={{ backgroundColor: GOLD, color: NAVY }}
               >
-                <i className="ri-restart-line" style={{ fontSize: 18 }} />
+                <RotateCcw size={17} strokeWidth={1.75} />
                 Misi selesai · Daftar Lagi
               </button>
             ) : (
@@ -198,7 +199,7 @@ export function MisiDzikirCard({
         ) : (
           <>
             <div className="flex items-center text-[13px]">
-              <i className="ri-flag-fill" style={{ fontSize: 16, color: GOLD }} />
+              <Flag size={16} strokeWidth={1.75} style={{ color: GOLD }} />
               <span className="ml-1.5 font-bold">{title}</span>
             </div>
             <p className="mt-1.5 text-[11px] leading-snug text-white/70">{note}</p>
@@ -208,7 +209,7 @@ export function MisiDzikirCard({
               className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold"
               style={{ backgroundColor: GOLD, color: NAVY }}
             >
-              <i className="ri-flag-line" style={{ fontSize: 18 }} />
+              <Flag size={17} strokeWidth={1.75} />
               Daftar {title}
             </button>
           </>
@@ -238,7 +239,7 @@ export function MisiDzikirCard({
               <div className="cursor-grab touch-none" {...durSheet.dragHandlers}>
                 <div className="mx-auto h-1 w-10 rounded-full bg-gray-300" />
                 <div className="mt-4 flex flex-col items-center">
-                  <i className="ri-flag-2-fill" style={{ fontSize: 32, color: NAVY }} />
+                  <Flag size={30} strokeWidth={1.75} style={{ color: NAVY }} />
                   <p className="mt-2 text-lg font-bold" style={{ color: NAVY }}>
                     Ubah Durasi Tantangan
                   </p>
@@ -301,7 +302,7 @@ function MisiRegisterSheet({
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl"
               style={{ backgroundColor: `${GOLD}26` }}
             >
-              <i className="ri-flag-2-fill" style={{ fontSize: 24, color: NAVY }} />
+              <Flag size={22} strokeWidth={1.75} style={{ color: NAVY }} />
             </span>
             <div>
               <p className="text-base font-bold" style={{ color: NAVY }}>
@@ -322,9 +323,11 @@ function MisiRegisterSheet({
             <ul className="mt-1.5 space-y-1">
               {MISI_DZIKIR_CONFIG.rules.map((rule) => (
                 <li key={rule} className="flex gap-1.5 text-xs leading-snug text-gray-600">
-                  <i
-                    className="ri-checkbox-circle-line mt-px shrink-0"
-                    style={{ fontSize: 13, color: NAVY }}
+                  <CheckCircle2
+                    size={13}
+                    strokeWidth={1.75}
+                    className="mt-px shrink-0"
+                    style={{ color: NAVY }}
                   />
                   {rule}
                 </li>
@@ -358,11 +361,11 @@ function MisiRegisterSheet({
             onClick={() => setShowDatePicker(true)}
             className="mt-1.5 flex w-full items-center gap-2 rounded-xl bg-gray-100 px-3 py-3 text-left"
           >
-            <i className="ri-calendar-event-line" style={{ fontSize: 18, color: NAVY }} />
+            <Calendar size={18} strokeWidth={1.75} style={{ color: NAVY }} />
             <span className="flex-1 text-sm font-semibold text-gray-800">
               {isToday ? 'Hari ini' : LONG_DATE_FMT.format(startDate)}
             </span>
-            <i className="ri-arrow-down-s-line text-gray-400" style={{ fontSize: 18 }} />
+            <ChevronDown size={18} strokeWidth={1.75} className="text-gray-400" />
           </button>
 
           <p className="mt-4 text-[11px] font-bold uppercase tracking-wide text-gray-400">
@@ -390,7 +393,7 @@ function MisiRegisterSheet({
                     border: checks[idx] ? undefined : '1.5px solid #d1d5db',
                   }}
                 >
-                  {checks[idx] && <i className="ri-check-line text-white" style={{ fontSize: 14 }} />}
+                  {checks[idx] && <Check size={13} strokeWidth={2.25} className="text-white" />}
                 </span>
                 <span
                   className="text-xs leading-snug"
@@ -409,7 +412,7 @@ function MisiRegisterSheet({
             className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-bold transition-opacity disabled:opacity-40"
             style={{ backgroundColor: GOLD, color: NAVY }}
           >
-            <i className="ri-flag-fill" style={{ fontSize: 18 }} />
+            <Flag size={17} strokeWidth={1.75} />
             Bismillah, Saya Siap
           </button>
           {!allChecked && (

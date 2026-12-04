@@ -1,3 +1,4 @@
+import { CalendarCheck, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { NAVY } from '../data/dzikirMeta';
@@ -66,7 +67,7 @@ export function DatePickerSheet({
             className="p-2"
             onClick={() => setViewMonth((d) => new Date(d.getFullYear(), d.getMonth() - 1))}
           >
-            <i className="ri-arrow-left-s-line" style={{ fontSize: 24 }} />
+            <ChevronLeft size={21} strokeWidth={1.75} />
           </button>
           <span className="text-base font-semibold text-gray-900">
             {MONTH_FMT.format(viewMonth)}
@@ -77,7 +78,7 @@ export function DatePickerSheet({
             className="p-2"
             onClick={() => setViewMonth((d) => new Date(d.getFullYear(), d.getMonth() + 1))}
           >
-            <i className="ri-arrow-right-s-line" style={{ fontSize: 24 }} />
+            <ChevronRight size={21} strokeWidth={1.75} />
           </button>
         </div>
 
@@ -150,7 +151,7 @@ export function DatePickerSheet({
             className="flex items-center gap-1.5 px-2 py-2 text-sm font-medium"
             style={{ color: NAVY }}
           >
-            <i className="ri-calendar-check-line" style={{ fontSize: 18 }} />
+            <CalendarCheck size={17} strokeWidth={1.75} />
             Hari Ini
           </button>
           <span className="flex-1" />

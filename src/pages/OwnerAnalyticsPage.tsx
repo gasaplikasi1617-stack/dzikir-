@@ -1,3 +1,17 @@
+import {
+  CheckCheck,
+  Download,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Loader2,
+  Lock,
+  LogIn,
+  LogOut,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { AnalyticsErrorBoundary, useOwnerAuth } from '../components/OwnerAuthProvider';
 import { PageShell } from '../components/PageShell';
@@ -536,7 +550,7 @@ function OwnerAnalyticsInner() {
           className="flex h-14 w-14 items-center justify-center rounded-2xl"
           style={{ backgroundColor: `${NAVY}14`, color: NAVY }}
         >
-          <i className="ri-loader-4-line animate-spin" style={{ fontSize: 28 }} />
+          <Loader2 size={26} strokeWidth={1.75} className="animate-spin" />
         </div>
         <p className="mt-3 text-sm font-extrabold" style={{ color: NAVY }}>
           Memeriksa Status Owner...
@@ -557,10 +571,11 @@ function OwnerAnalyticsInner() {
               className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl"
               style={{ backgroundColor: NAVY, color: GOLD }}
             >
-              <i
-                className={configured ? 'ri-lock-2-fill' : 'ri-shield-keyhole-fill'}
-                style={{ fontSize: 30 }}
-              />
+              {configured ? (
+                <Lock size={28} strokeWidth={1.75} />
+              ) : (
+                <ShieldCheck size={28} strokeWidth={1.75} />
+              )}
             </div>
             <h2 className="mt-4 text-lg font-black tracking-tight" style={{ color: NAVY }}>
               {configured ? 'Masuk Khusus Owner' : 'Buat Password Owner'}
@@ -601,10 +616,11 @@ function OwnerAnalyticsInner() {
                   onClick={() => setShowPassword((v) => !v)}
                   className="absolute right-1 top-1 flex h-10 w-10 items-center justify-center rounded-lg text-gray-500"
                 >
-                  <i
-                    className={showPassword ? 'ri-eye-off-line' : 'ri-eye-line'}
-                    style={{ fontSize: 18 }}
-                  />
+                  {showPassword ? (
+                    <EyeOff size={18} strokeWidth={1.75} />
+                  ) : (
+                    <Eye size={18} strokeWidth={1.75} />
+                  )}
                 </button>
               </div>
             </div>
@@ -631,10 +647,11 @@ function OwnerAnalyticsInner() {
               className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-extrabold text-white shadow-sm active:scale-[0.98] disabled:opacity-60"
               style={{ backgroundColor: NAVY }}
             >
-              <i
-                className={configured ? 'ri-login-box-line' : 'ri-check-double-line'}
-                style={{ fontSize: 18, color: GOLD }}
-              />
+              {configured ? (
+                <LogIn size={18} strokeWidth={1.75} style={{ color: GOLD }} />
+              ) : (
+                <CheckCheck size={18} strokeWidth={1.75} style={{ color: GOLD }} />
+              )}
               <span className="whitespace-nowrap">
                 {authLoading
                   ? 'Memproses...'
@@ -681,10 +698,7 @@ function OwnerAnalyticsInner() {
             onClick={() => void loadDashboard()}
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/15 text-white active:scale-95"
           >
-            <i
-              className={`ri-refresh-line ${loadingData ? 'animate-spin' : ''}`}
-              style={{ fontSize: 20 }}
-            />
+            <RefreshCw size={19} strokeWidth={1.75} className={loadingData ? 'animate-spin' : ''} />
           </button>
         </div>
 
@@ -1128,7 +1142,7 @@ function OwnerAnalyticsInner() {
             onClick={handleExportCsv}
             className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-gray-200 bg-gray-50 px-3 text-xs font-bold text-gray-800 active:scale-[0.98] disabled:opacity-50"
           >
-            <i className="ri-download-2-line" style={{ fontSize: 16, color: NAVY }} />
+            <Download size={16} strokeWidth={1.75} style={{ color: NAVY }} />
             <span className="whitespace-nowrap">Unduh CSV</span>
           </button>
 
@@ -1137,7 +1151,7 @@ function OwnerAnalyticsInner() {
             onClick={logoutOwner}
             className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-gray-200 bg-gray-50 px-3 text-xs font-bold text-gray-800 active:scale-[0.98]"
           >
-            <i className="ri-logout-box-r-line" style={{ fontSize: 16, color: '#DC2626' }} />
+            <LogOut size={16} strokeWidth={1.75} style={{ color: '#DC2626' }} />
             <span className="whitespace-nowrap">Keluar Owner</span>
           </button>
         </div>
@@ -1152,7 +1166,7 @@ function OwnerAnalyticsInner() {
               }}
               className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 text-xs font-bold text-gray-700"
             >
-              <i className="ri-key-2-line" style={{ fontSize: 16, color: NAVY }} />
+              <KeyRound size={16} strokeWidth={1.75} style={{ color: NAVY }} />
               <span className="whitespace-nowrap">
                 {showChangePw ? 'Tutup Ubah Password' : 'Ubah Password Owner'}
               </span>
@@ -1209,7 +1223,7 @@ function OwnerAnalyticsInner() {
             onClick={() => setConfirmPurge(true)}
             className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-red-50 px-3 text-xs font-bold text-red-700 active:scale-[0.98] disabled:opacity-50"
           >
-            <i className="ri-delete-bin-6-line" style={{ fontSize: 16 }} />
+            <Trash2 size={16} strokeWidth={1.75} />
             <span className="whitespace-nowrap">Bersihkan Log Kunjungan</span>
           </button>
         ) : (

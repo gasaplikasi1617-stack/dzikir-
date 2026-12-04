@@ -1,6 +1,20 @@
+import {
+  Bell,
+  BellOff,
+  Compass,
+  Crosshair,
+  Landmark,
+  Loader2,
+  MapPin,
+  Settings,
+  Timer,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AdzanSettingsSheet } from '../components/AdzanSettingsSheet';
+import { MisykatIcon } from '../components/Icons';
 import { PageShell } from '../components/PageShell';
 import { TrackerFab } from '../components/TrackerFab';
 import { GOLD, NAVY } from '../data/dzikirMeta';
@@ -137,7 +151,7 @@ export function JadwalSholatPage() {
             title="Arah Kiblat"
             className="p-2 text-white/90 active:bg-white/10"
           >
-            <i className="ri-compass-3-line" style={{ fontSize: 19, color: GOLD }} />
+            <Compass size={19} strokeWidth={1.75} style={{ color: GOLD }} />
           </button>
           <button
             type="button"
@@ -147,10 +161,11 @@ export function JadwalSholatPage() {
             title="Perbarui lokasi GPS"
             className="p-2 text-white/90 active:bg-white/10 disabled:opacity-60"
           >
-            <i
-              className={locating ? 'ri-loader-4-line animate-spin' : 'ri-crosshair-2-line'}
-              style={{ fontSize: 18, color: GOLD }}
-            />
+            {locating ? (
+              <Loader2 size={18} strokeWidth={1.75} className="animate-spin" style={{ color: GOLD }} />
+            ) : (
+              <Crosshair size={18} strokeWidth={1.75} style={{ color: GOLD }} />
+            )}
           </button>
           <button
             type="button"
@@ -159,7 +174,7 @@ export function JadwalSholatPage() {
             title="Setting Adzan"
             className="p-2 text-white/90 active:bg-white/10"
           >
-            <i className="ri-settings-3-line" style={{ fontSize: 19 }} />
+            <Settings size={19} strokeWidth={1.75} />
           </button>
         </div>
       }
@@ -171,7 +186,7 @@ export function JadwalSholatPage() {
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
             style={{ backgroundColor: `${NAVY}12` }}
           >
-            <i className="ri-map-pin-2-fill" style={{ fontSize: 20, color: NAVY }} />
+            <MapPin size={19} strokeWidth={1.75} style={{ color: NAVY }} />
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
@@ -200,10 +215,11 @@ export function JadwalSholatPage() {
             className="flex shrink-0 items-center gap-1 rounded-xl px-3 py-2 text-xs font-bold text-white active:scale-95 disabled:opacity-60"
             style={{ backgroundColor: NAVY }}
           >
-            <i
-              className={locating ? 'ri-loader-4-line animate-spin' : 'ri-crosshair-2-line'}
-              style={{ fontSize: 14, color: GOLD }}
-            />
+            {locating ? (
+              <Loader2 size={14} strokeWidth={1.75} className="animate-spin" style={{ color: GOLD }} />
+            ) : (
+              <Crosshair size={14} strokeWidth={1.75} style={{ color: GOLD }} />
+            )}
             <span>{locating ? 'GPS…' : 'GPS'}</span>
           </button>
         </div>
@@ -228,7 +244,11 @@ export function JadwalSholatPage() {
                   : { backgroundColor: 'rgba(255,255,255,0.12)', color: '#d1d5db' }
               }
             >
-              <i className={settings.enabled ? 'ri-notification-3-fill' : 'ri-notification-off-line'} />
+              {settings.enabled ? (
+                <Bell size={12} strokeWidth={1.75} />
+              ) : (
+                <BellOff size={12} strokeWidth={1.75} />
+              )}
               {settings.enabled ? 'Popup Adzan Aktif' : 'Popup Nonaktif'}
             </span>
           </div>
@@ -268,7 +288,7 @@ export function JadwalSholatPage() {
         {/* Permission Prompt for Automatic System Notifications */}
         {settings.enabled && notifPerm === 'default' && (
           <div className="flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
-            <i className="ri-notification-3-line shrink-0 text-amber-700" style={{ fontSize: 20 }} />
+            <Bell size={19} strokeWidth={1.75} className="shrink-0 text-amber-700" />
             <div className="min-w-0 flex-1">
               <p className="text-xs font-extrabold text-amber-950">
                 Izinkan Notifikasi Sistem
@@ -332,7 +352,7 @@ export function JadwalSholatPage() {
                         : { backgroundColor: '#f3f4f6', color: NAVY }
                     }
                   >
-                    <i className={item.icon} style={{ fontSize: 18 }} />
+                    <MisykatIcon name={item.icon} size={18} />
                   </span>
 
                   <div className="min-w-0 flex-1">
@@ -377,10 +397,11 @@ export function JadwalSholatPage() {
                           : { backgroundColor: '#f3f4f6', color: '#9ca3af' }
                       }
                     >
-                      <i
-                        className={adzanOn ? 'ri-volume-up-line' : 'ri-volume-mute-line'}
-                        style={{ fontSize: 16 }}
-                      />
+                      {adzanOn ? (
+                        <Volume2 size={16} strokeWidth={1.75} />
+                      ) : (
+                        <VolumeX size={16} strokeWidth={1.75} />
+                      )}
                     </button>
                   ) : (
                     <span className="w-8 shrink-0 text-center text-[10px] font-semibold text-gray-400">
@@ -421,7 +442,7 @@ export function JadwalSholatPage() {
               className="flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold text-white active:scale-[0.98]"
               style={{ backgroundColor: NAVY }}
             >
-              <i className="ri-settings-3-line" style={{ fontSize: 15, color: GOLD }} />
+              <Settings size={15} strokeWidth={1.75} style={{ color: GOLD }} />
               Setting Adzan
             </button>
             <button
@@ -430,7 +451,7 @@ export function JadwalSholatPage() {
               className="flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-black active:scale-[0.98]"
               style={{ backgroundColor: GOLD, color: NAVY }}
             >
-              <i className="ri-notification-badge-line" style={{ fontSize: 15 }} />
+              <Bell size={15} strokeWidth={1.75} />
               Tes Popup Adzan
             </button>
           </div>
@@ -447,7 +468,7 @@ export function JadwalSholatPage() {
             className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-gray-200 bg-gray-50 py-2 text-[11px] font-bold active:scale-[0.98]"
             style={{ color: NAVY }}
           >
-            <i className="ri-timer-flash-line" style={{ fontSize: 14 }} />
+            <Timer size={14} strokeWidth={1.75} />
             Simulasi Adzan Otomatis (5 Detik Lagi)
           </button>
         </div>
@@ -463,7 +484,7 @@ export function JadwalSholatPage() {
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white"
               style={{ backgroundColor: '#059669' }}
             >
-              <i className="ri-compass-3-line" style={{ fontSize: 19 }} />
+              <Compass size={19} strokeWidth={1.75} />
             </span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-xs font-extrabold" style={{ color: NAVY }}>
@@ -482,7 +503,7 @@ export function JadwalSholatPage() {
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white"
               style={{ backgroundColor: NAVY }}
             >
-              <i className="ri-map-pin-2-fill" style={{ fontSize: 19, color: GOLD }} />
+              <Landmark size={19} strokeWidth={1.75} style={{ color: GOLD }} />
             </span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-xs font-extrabold" style={{ color: NAVY }}>

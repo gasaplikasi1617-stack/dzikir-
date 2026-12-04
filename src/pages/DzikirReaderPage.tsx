@@ -1,3 +1,41 @@
+import {
+  ArrowLeft,
+  ArrowRightCircle,
+  ArrowUpDown,
+  Award,
+  Calendar,
+  CalendarCheck,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  Copy,
+  Download,
+  ExternalLink,
+  Headphones,
+  Home,
+  Loader2,
+  Maximize2,
+  Minimize2,
+  MoreVertical,
+  Pause,
+  Play,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Settings,
+  Share2,
+  Smartphone,
+  Trash2,
+  Type,
+  Video,
+  Volume1,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
@@ -884,7 +922,7 @@ export function DzikirReaderPage({
               className="flex h-9 w-9 items-center justify-center rounded-full text-white"
               style={{ backgroundColor: 'rgba(17,24,39,0.35)', backdropFilter: 'blur(2px)' }}
             >
-              <i className="ri-arrow-left-line" style={{ fontSize: 20 }} />
+              <ArrowLeft size={19} strokeWidth={1.75} />
             </button>
           </div>
           <div className="absolute inset-x-0 -bottom-9 flex justify-center">
@@ -943,7 +981,7 @@ export function DzikirReaderPage({
             style={{ animationDelay: '210ms' }}
           >
             <div className="flex items-center gap-3 rounded-2xl border border-gray-200 px-6 py-3.5">
-              <i className="ri-calendar-check-line" style={{ fontSize: 22, color: GOLD }} />
+              <CalendarCheck size={21} strokeWidth={1.75} style={{ color: GOLD }} />
               <p className="text-2xl font-black leading-none" style={{ color: NAVY }}>
                 {streak}
               </p>
@@ -986,7 +1024,7 @@ export function DzikirReaderPage({
                 className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-bold text-white active:scale-[0.98]"
                 style={{ backgroundColor: NAVY, transition: 'transform 120ms' }}
               >
-                <i className="ri-arrow-right-circle-line" style={{ fontSize: 18 }} />
+                <ArrowRightCircle size={17} strokeWidth={1.75} />
                 Lanjut Dzikir Petang
               </button>
             )}
@@ -1001,7 +1039,7 @@ export function DzikirReaderPage({
                   : { backgroundColor: NAVY, color: '#fff', transition: 'transform 120ms' }
               }
             >
-              <i className="ri-home-5-line" style={{ fontSize: 18 }} />
+              <Home size={17} strokeWidth={1.75} />
               Kembali ke Beranda
             </button>
 
@@ -1039,10 +1077,11 @@ export function DzikirReaderPage({
                 transition: 'transform 120ms',
               }}
             >
-              <i
-                className={sharingCard ? 'ri-loader-4-line animate-spin' : 'ri-share-line'}
-                style={{ fontSize: 18 }}
-              />
+              {sharingCard ? (
+                <Loader2 size={17} strokeWidth={1.75} className="animate-spin" />
+              ) : (
+                <Share2 size={17} strokeWidth={1.75} />
+              )}
               {sharingCard ? 'Menyiapkan gambar…' : 'Bagikan Pencapaian'}
             </button>
 
@@ -1055,7 +1094,7 @@ export function DzikirReaderPage({
               className="flex w-full items-center justify-center gap-2 rounded-2xl border border-gray-200 py-3 text-sm font-semibold active:scale-[0.98]"
               style={{ color: NAVY, transition: 'transform 120ms' }}
             >
-              <i className="ri-refresh-line" style={{ fontSize: 16 }} />
+              <RefreshCw size={16} strokeWidth={1.75} />
               Tinjau Bacaan Kembali
             </button>
 
@@ -1065,7 +1104,7 @@ export function DzikirReaderPage({
               className="flex w-full items-center justify-center gap-2 rounded-2xl border border-gray-200 py-3 text-sm font-semibold active:scale-[0.98]"
               style={{ color: NAVY, transition: 'transform 120ms' }}
             >
-              <i className="ri-calendar-line" style={{ fontSize: 16 }} />
+              <Calendar size={16} strokeWidth={1.75} />
               Lihat Kalender Dzikir
             </button>
           </div>
@@ -1096,7 +1135,7 @@ export function DzikirReaderPage({
             aria-label="Mode fokus"
             onClick={() => setFocusMode(true)}
           >
-            <i className="ri-fullscreen-line" style={{ fontSize: 20 }} />
+            <Maximize2 size={19} strokeWidth={1.75} />
           </button>
           <button
             type="button"
@@ -1104,7 +1143,7 @@ export function DzikirReaderPage({
             title="Menu"
             onClick={() => setShowMenu((v) => !v)}
           >
-            <i className="ri-more-2-fill" style={{ fontSize: 20 }} />
+            <MoreVertical size={19} strokeWidth={1.75} />
           </button>
         </>
       }
@@ -1125,7 +1164,7 @@ export function DzikirReaderPage({
                 setShowMenu(false);
               }}
             >
-              <i className="ri-settings-3-line" style={{ fontSize: 18 }} />
+              <Settings size={17} strokeWidth={1.75} />
               Pengaturan Bacaan
             </button>
             <button
@@ -1137,7 +1176,7 @@ export function DzikirReaderPage({
                 setShowMenu(false);
               }}
             >
-              <i className="ri-smartphone-line" style={{ fontSize: 18 }} />
+              <Smartphone size={17} strokeWidth={1.75} />
               Mode saku
             </button>
             <button
@@ -1148,7 +1187,7 @@ export function DzikirReaderPage({
                 void handleShareText();
               }}
             >
-              <i className="ri-share-line" style={{ fontSize: 18 }} />
+              <Share2 size={17} strokeWidth={1.75} />
               Bagikan
             </button>
             <button
@@ -1159,7 +1198,7 @@ export function DzikirReaderPage({
                 void handleCopyText();
               }}
             >
-              <i className="ri-file-copy-line" style={{ fontSize: 18 }} />
+              <Copy size={17} strokeWidth={1.75} />
               Salin
             </button>
             <div className="my-1 border-t border-gray-100" />
@@ -1171,7 +1210,7 @@ export function DzikirReaderPage({
                 setShowMenu(false);
               }}
             >
-              <i className="ri-restart-line" style={{ fontSize: 18 }} />
+              <RotateCcw size={17} strokeWidth={1.75} />
               Ulang Dzikir Ini
             </button>
             <button
@@ -1179,7 +1218,7 @@ export function DzikirReaderPage({
               className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-red-600 active:bg-gray-100"
               onClick={resetAllProgress}
             >
-              <i className="ri-delete-back-2-line" style={{ fontSize: 18 }} />
+              <Trash2 size={17} strokeWidth={1.75} />
               Reset Semua Progres
             </button>
           </div>
@@ -1253,7 +1292,7 @@ export function DzikirReaderPage({
                 setFocusMode(false);
               }}
             >
-              <i className="ri-fullscreen-exit-line" style={{ fontSize: 22 }} />
+              <Minimize2 size={20} strokeWidth={1.75} />
             </button>
           </div>
 
@@ -1354,7 +1393,7 @@ export function DzikirReaderPage({
                       : { width: 28, backgroundColor: '#eef0f3', color: '#9ca3af' }
                 }
               >
-                {done && !cur ? <i className="ri-check-line" style={{ fontSize: 14 }} /> : idx + 1}
+                {done && !cur ? <Check size={14} strokeWidth={2.25} /> : idx + 1}
               </button>
             );
           })}
@@ -1404,14 +1443,11 @@ export function DzikirReaderPage({
                   isCurrentDone ? 'right-11' : 'right-2'
                 } flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-white active:scale-95`}
               >
-                <i className="ri-youtube-line" style={{ fontSize: 18 }} />
+                <Video size={17} strokeWidth={1.75} />
               </button>
             )}
             {isCurrentDone && (
-              <i
-                className="ri-checkbox-circle-line absolute right-3 text-white"
-                style={{ fontSize: 24 }}
-              />
+              <CheckCircle2 size={22} strokeWidth={1.75} className="absolute right-3 text-white" />
             )}
           </div>
 
@@ -1454,10 +1490,11 @@ export function DzikirReaderPage({
                   style={{ color: NAVY }}
                 >
                   {expandedTrans ? 'Ringkas' : 'Selengkapnya'}
-                  <i
-                    className={expandedTrans ? 'ri-arrow-up-s-line' : 'ri-arrow-down-s-line'}
-                    style={{ fontSize: 16 }}
-                  />
+                  {expandedTrans ? (
+                    <ChevronUp size={16} strokeWidth={1.75} />
+                  ) : (
+                    <ChevronDown size={16} strokeWidth={1.75} />
+                  )}
                 </button>
               </div>
             ) : (
@@ -1481,12 +1518,13 @@ export function DzikirReaderPage({
                   className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-bold"
                   style={{ color: '#9B7510' }}
                 >
-                  <i className="ri-award-line" style={{ fontSize: 16 }} />
+                  <Award size={16} strokeWidth={1.75} />
                   <span className="flex-1">Keutamaan</span>
-                  <i
-                    className={expandedKeutamaan ? 'ri-arrow-up-s-line' : 'ri-arrow-down-s-line'}
-                    style={{ fontSize: 16 }}
-                  />
+                  {expandedKeutamaan ? (
+                    <ChevronUp size={16} strokeWidth={1.75} />
+                  ) : (
+                    <ChevronDown size={16} strokeWidth={1.75} />
+                  )}
                 </button>
                 {expandedKeutamaan && (
                   <div className="px-3 pb-3 text-left">
@@ -1562,7 +1600,7 @@ export function DzikirReaderPage({
               }}
               className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20 active:scale-95 max-[360px]:h-9 max-[360px]:w-9"
             >
-              <i className="ri-settings-3-line" style={{ fontSize: 18 }} />
+              <Settings size={18} strokeWidth={1.75} />
             </button>
 
             <button
@@ -1581,10 +1619,7 @@ export function DzikirReaderPage({
               onClick={() => changeAudioMode(audioMode === 'follow' ? 'listen' : 'follow')}
               className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 transition-transform active:scale-95 max-[360px]:h-9 max-[360px]:w-9"
             >
-              <i
-                className="ri-headphone-line"
-                style={{ fontSize: 18, color: audioMode === 'follow' ? GOLD : '#fff' }}
-              />
+              <Headphones size={18} strokeWidth={1.75} style={{ color: audioMode === 'follow' ? GOLD : '#fff' }} />
             </button>
 
             {hasAudioForItem(index) && (
@@ -1598,16 +1633,13 @@ export function DzikirReaderPage({
                   className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full shadow-sm transition-transform active:scale-95 max-[360px]:h-9 max-[360px]:w-9"
                   style={{ backgroundColor: GOLD }}
                 >
-                  <i
-                    className={
-                      isPlaying
-                        ? 'ri-pause-line'
-                        : isLoading
-                          ? 'ri-loader-4-line animate-spin'
-                          : 'ri-play-fill'
-                    }
-                    style={{ fontSize: 20, color: NAVY }}
-                  />
+                  {isPlaying ? (
+                    <Pause size={19} strokeWidth={1.75} style={{ color: NAVY }} />
+                  ) : isLoading ? (
+                    <Loader2 size={19} strokeWidth={1.75} className="animate-spin" style={{ color: NAVY }} />
+                  ) : (
+                    <Play size={19} strokeWidth={1.75} style={{ color: NAVY }} />
+                  )}
                 </button>
 
                 <div ref={volumePopoverRef} className="relative shrink-0">
@@ -1620,16 +1652,13 @@ export function DzikirReaderPage({
                     onClick={() => setShowVolumePopover((v) => !v)}
                     className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20 active:scale-95 max-[360px]:h-9 max-[360px]:w-9"
                   >
-                    <i
-                      className={
-                        audioVolume === 0
-                          ? 'ri-volume-mute-line'
-                          : audioVolume < 0.5
-                            ? 'ri-volume-down-line'
-                            : 'ri-volume-up-line'
-                      }
-                      style={{ fontSize: 18 }}
-                    />
+                    {audioVolume === 0 ? (
+                      <VolumeX size={18} strokeWidth={1.75} />
+                    ) : audioVolume < 0.5 ? (
+                      <Volume1 size={18} strokeWidth={1.75} />
+                    ) : (
+                      <Volume2 size={18} strokeWidth={1.75} />
+                    )}
                   </button>
                   {showVolumePopover && (
                     <div
@@ -1689,7 +1718,7 @@ export function DzikirReaderPage({
                 style={{ color: NAVY, transition: 'transform 120ms' }}
                 aria-label="Ulangi dzikir ini"
               >
-                <i className="ri-refresh-line" style={{ fontSize: 20 }} />
+                <RotateCcw size={19} strokeWidth={1.75} />
               </button>
               <span className="text-[10px] font-semibold text-gray-400">Reset</span>
             </div>
@@ -1859,7 +1888,7 @@ export function DzikirReaderPage({
                     transition: 'transform 120ms',
                   }}
                 >
-                  <i className="ri-add-line" style={{ fontSize: 14 }} />
+                  <Plus size={14} strokeWidth={2} />
                   {Math.min(10, currentItem.repeat - currentCount)}
                 </button>
               )}
@@ -1874,7 +1903,7 @@ export function DzikirReaderPage({
                 style={{ backgroundColor: NAVY, transition: 'transform 120ms' }}
                 aria-label="Tandai selesai"
               >
-                <i className="ri-check-line" style={{ fontSize: 22, color: GOLD }} />
+                <Check size={20} strokeWidth={2} style={{ color: GOLD }} />
               </button>
               <span className="text-[10px] font-semibold text-gray-400">Selesai</span>
             </div>
@@ -1893,7 +1922,7 @@ export function DzikirReaderPage({
             className="flex h-10 w-10 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-700 shadow-sm disabled:opacity-40"
             aria-label="Sebelumnya"
           >
-            <i className="ri-arrow-left-s-line" style={{ fontSize: 24 }} />
+            <ChevronLeft size={21} strokeWidth={1.75} />
           </button>
 
           <div className="text-center">
@@ -1921,7 +1950,7 @@ export function DzikirReaderPage({
             className="flex h-10 w-10 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-700 shadow-sm disabled:opacity-40"
             aria-label="Berikutnya"
           >
-            <i className="ri-arrow-right-s-line" style={{ fontSize: 24 }} />
+            <ChevronRight size={21} strokeWidth={1.75} />
           </button>
         </div>
       </div>
@@ -1943,7 +1972,7 @@ export function DzikirReaderPage({
               className="p-1 text-white"
               onClick={() => setVideoModalId(null)}
             >
-              <i className="ri-close-line" style={{ fontSize: 24 }} />
+              <X size={21} strokeWidth={1.75} />
             </button>
           </div>
           <div
@@ -1967,7 +1996,7 @@ export function DzikirReaderPage({
             onClick={(e) => e.stopPropagation()}
             className="mt-3 flex items-center gap-1.5 rounded-full bg-white/15 px-4 py-2 text-xs font-semibold text-white active:scale-95"
           >
-            <i className="ri-external-link-line" style={{ fontSize: 14 }} />
+            <ExternalLink size={14} strokeWidth={1.75} />
             Buka di YouTube
           </a>
         </div>
@@ -2034,7 +2063,7 @@ export function DzikirReaderPage({
                   onClick={settingsSheet.close}
                   className="p-1 text-gray-400 hover:text-gray-700"
                 >
-                  <i className="ri-close-line" style={{ fontSize: 22 }} />
+                  <X size={21} strokeWidth={1.75} />
                 </button>
               </div>
             </div>
@@ -2058,7 +2087,7 @@ export function DzikirReaderPage({
                     : { color: '#4b5563' }
                 }
               >
-                <i className="ri-text" style={{ fontSize: 17 }} /> Tampilan
+                <Type size={17} strokeWidth={1.75} /> Tampilan
               </button>
               <button
                 type="button"
@@ -2074,7 +2103,7 @@ export function DzikirReaderPage({
                     : { color: '#4b5563' }
                 }
               >
-                <i className="ri-headphone-line" style={{ fontSize: 17 }} /> Audio
+                <Headphones size={17} strokeWidth={1.75} /> Audio
               </button>
             </div>
 
@@ -2188,10 +2217,9 @@ export function DzikirReaderPage({
                 <section className="border-t border-gray-200 pt-4">
                   <div className="flex items-center justify-between gap-3">
                     <span className="flex items-center gap-3">
-                      <i
-                        className="ri-download-line flex h-10 w-10 items-center justify-center rounded-xl bg-gray-100 text-gray-700"
-                        style={{ fontSize: 20 }}
-                      />
+                      <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gray-100 text-gray-700">
+                        <Download size={19} strokeWidth={1.75} />
+                      </span>
                       <span>
                         <span className="block text-sm font-bold text-gray-800">Audio Offline</span>
                         <span className="block text-xs text-gray-500">
@@ -2221,16 +2249,13 @@ export function DzikirReaderPage({
                             : NAVY,
                       }}
                     >
-                      <i
-                        className={
-                          downloadingAll
-                            ? 'ri-loader-4-line animate-spin'
-                            : allAudioUrls.length > 0 && cachedCount === allAudioUrls.length
-                              ? 'ri-check-line'
-                              : 'ri-download-line'
-                        }
-                        style={{ fontSize: 16 }}
-                      />
+                      {downloadingAll ? (
+                        <Loader2 size={16} strokeWidth={1.75} className="animate-spin" />
+                      ) : allAudioUrls.length > 0 && cachedCount === allAudioUrls.length ? (
+                        <Check size={16} strokeWidth={2} />
+                      ) : (
+                        <Download size={16} strokeWidth={1.75} />
+                      )}
                       {downloadingAll
                         ? ''
                         : allAudioUrls.length > 0 && cachedCount === allAudioUrls.length
@@ -2283,7 +2308,7 @@ export function DzikirReaderPage({
                           : { borderColor: '#e5e7eb', color: '#374151' }
                       }
                     >
-                      <i className="ri-font-size-2" style={{ fontSize: 18 }} /> {f.label}
+                      <Type size={17} strokeWidth={1.75} /> {f.label}
                     </button>
                   ))}
                 </div>
@@ -2369,7 +2394,7 @@ export function DzikirReaderPage({
                 className="flex items-center justify-center gap-2 rounded-lg border py-2.5 text-sm font-semibold"
                 style={{ borderColor: NAVY, color: NAVY }}
               >
-                <i className="ri-refresh-line" style={{ fontSize: 17 }} /> Reset
+                <RefreshCw size={16} strokeWidth={1.75} /> Reset
               </button>
               <button
                 type="button"
@@ -2377,7 +2402,7 @@ export function DzikirReaderPage({
                 className="flex items-center justify-center gap-2 rounded-lg py-2.5 text-sm font-semibold text-white"
                 style={{ backgroundColor: NAVY }}
               >
-                <i className="ri-file-copy-line" style={{ fontSize: 17 }} /> Salin Konfigurasi
+                <Copy size={16} strokeWidth={1.75} /> Salin Konfigurasi
               </button>
             </div>
           </div>
@@ -2403,7 +2428,7 @@ export function DzikirReaderPage({
                 className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl"
                 style={{ backgroundColor: 'rgba(232,185,48,0.16)', color: '#9B7510' }}
               >
-                <i className="ri-sort-asc" style={{ fontSize: 24 }} />
+                <ArrowUpDown size={22} strokeWidth={1.75} />
               </span>
               <p className="mt-3 text-base font-bold" style={{ color: NAVY }}>
                 {seqGuard.pending.length === 1

@@ -1,3 +1,16 @@
+import {
+  Bell,
+  BellOff,
+  CheckCircle2,
+  Crosshair,
+  Download,
+  Loader2,
+  MapPin,
+  Play,
+  Square,
+  Timer,
+  X,
+} from 'lucide-react';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { GOLD, NAVY } from '../data/dzikirMeta';
@@ -175,7 +188,7 @@ export function AdzanSettingsSheet({
               onClick={sheet.close}
               className="p-1 text-gray-400 hover:text-gray-700"
             >
-              <i className="ri-close-line" style={{ fontSize: 22 }} />
+              <X size={21} strokeWidth={1.75} />
             </button>
           </div>
         </div>
@@ -205,7 +218,7 @@ export function AdzanSettingsSheet({
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
                   style={{ backgroundColor: `${NAVY}14` }}
                 >
-                  <i className="ri-map-pin-2-fill" style={{ fontSize: 18, color: NAVY }} />
+                  <MapPin size={18} strokeWidth={1.75} style={{ color: NAVY }} />
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-bold" style={{ color: NAVY }}>
@@ -224,10 +237,11 @@ export function AdzanSettingsSheet({
                 className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-bold text-white active:scale-[0.98] disabled:opacity-60"
                 style={{ backgroundColor: NAVY }}
               >
-                <i
-                  className={locating ? 'ri-loader-4-line animate-spin' : 'ri-crosshair-2-line'}
-                  style={{ fontSize: 15 }}
-                />
+                {locating ? (
+                  <Loader2 size={15} strokeWidth={1.75} className="animate-spin" />
+                ) : (
+                  <Crosshair size={15} strokeWidth={1.75} />
+                )}
                 {locating ? 'Mendeteksi lokasi GPS…' : 'Perbarui Lokasi dengan GPS'}
               </button>
             </div>
@@ -338,10 +352,11 @@ export function AdzanSettingsSheet({
                         : { backgroundColor: '#f9fafb', borderColor: '#e5e7eb', color: '#6b7280' }
                     }
                   >
-                    <i
-                      className={active ? 'ri-notification-3-fill' : 'ri-notification-off-line'}
-                      style={{ fontSize: 15, color: active ? GOLD : '#9ca3af' }}
-                    />
+                    {active ? (
+                      <Bell size={15} strokeWidth={1.75} style={{ color: GOLD }} />
+                    ) : (
+                      <BellOff size={15} strokeWidth={1.75} style={{ color: '#9ca3af' }} />
+                    )}
                     <span className="mt-1">{p.label}</span>
                   </button>
                 );
@@ -367,15 +382,13 @@ export function AdzanSettingsSheet({
                       : { backgroundColor: '#EEF3F9', color: NAVY }
                   }
                 >
-                  <i
-                    className={
-                      cachingSound
-                        ? 'ri-loader-4-line animate-spin'
-                        : soundCached
-                          ? 'ri-checkbox-circle-fill'
-                          : 'ri-download-line'
-                    }
-                  />
+                  {cachingSound ? (
+                    <Loader2 size={12} strokeWidth={1.75} className="animate-spin" />
+                  ) : soundCached ? (
+                    <CheckCircle2 size={12} strokeWidth={1.75} />
+                  ) : (
+                    <Download size={12} strokeWidth={1.75} />
+                  )}
                   {soundCached ? 'Tersimpan Offline' : 'Simpan Offline'}
                 </button>
               )}
@@ -429,16 +442,13 @@ export function AdzanSettingsSheet({
                           color: isPreviewing ? GOLD : NAVY,
                         }}
                       >
-                        <i
-                          className={
-                            isPreviewing && adzanState.isLoading
-                              ? 'ri-loader-4-line animate-spin'
-                              : isPreviewing
-                                ? 'ri-stop-fill'
-                                : 'ri-play-fill'
-                          }
-                          style={{ fontSize: 15 }}
-                        />
+                        {isPreviewing && adzanState.isLoading ? (
+                          <Loader2 size={14} strokeWidth={1.75} className="animate-spin" />
+                        ) : isPreviewing ? (
+                          <Square size={13} strokeWidth={1.75} />
+                        ) : (
+                          <Play size={14} strokeWidth={1.75} />
+                        )}
                       </button>
                     )}
                   </div>
@@ -560,7 +570,7 @@ export function AdzanSettingsSheet({
               className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-black shadow-sm active:scale-[0.98]"
               style={{ backgroundColor: GOLD, color: NAVY }}
             >
-              <i className="ri-notification-badge-line" style={{ fontSize: 18 }} />
+              <Bell size={17} strokeWidth={1.75} />
               Tes Popup &amp; Suara Adzan Sekarang
             </button>
             <button
@@ -577,7 +587,7 @@ export function AdzanSettingsSheet({
               className="flex w-full items-center justify-center gap-2 rounded-2xl border py-2.5 text-xs font-extrabold active:scale-[0.98]"
               style={{ borderColor: `${NAVY}30`, color: NAVY, backgroundColor: '#F8FAFC' }}
             >
-              <i className="ri-timer-flash-line" style={{ fontSize: 16 }} />
+              <Timer size={16} strokeWidth={1.75} />
               Simulasi Otomatis (Muncul 5 Detik Lagi)
             </button>
           </section>

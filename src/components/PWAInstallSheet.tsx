@@ -1,3 +1,21 @@
+import {
+  CheckCircle2,
+  Compass,
+  Copy,
+  Download,
+  Globe,
+  Laptop,
+  LayoutGrid,
+  Loader2,
+  Maximize2,
+  MoreVertical,
+  PlusSquare,
+  Share2,
+  Smartphone,
+  WifiOff,
+  X,
+  Zap,
+} from 'lucide-react';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { GOLD, NAVY } from '../data/dzikirMeta';
@@ -95,7 +113,7 @@ export function PWAInstallSheet({
               onClick={sheet.close}
               className="p-1 text-gray-400 hover:text-gray-700"
             >
-              <i className="ri-close-line" style={{ fontSize: 22 }} />
+              <X size={21} strokeWidth={1.75} />
             </button>
           </div>
         </div>
@@ -104,7 +122,7 @@ export function PWAInstallSheet({
           {isInstalled ? (
             <div className="rounded-2xl border border-green-200 bg-green-50 p-3.5 text-left">
               <p className="flex items-center gap-2 text-xs font-bold text-green-700">
-                <i className="ri-checkbox-circle-fill" style={{ fontSize: 16 }} />
+                <CheckCircle2 size={16} strokeWidth={1.75} />
                 Aplikasi sudah berjalan dalam mode terinstal (Standalone)
               </p>
               <p className="mt-1 text-[11px] leading-relaxed text-green-700/80">
@@ -120,10 +138,11 @@ export function PWAInstallSheet({
               className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-black shadow-md transition-transform active:scale-[0.98] disabled:opacity-60"
               style={{ backgroundColor: GOLD, color: NAVY }}
             >
-              <i
-                className={installing ? 'ri-loader-4-line animate-spin' : 'ri-download-2-fill'}
-                style={{ fontSize: 18 }}
-              />
+              {installing ? (
+                <Loader2 size={18} strokeWidth={1.75} className="animate-spin" />
+              ) : (
+                <Download size={18} strokeWidth={1.75} />
+              )}
               {installing ? 'Menyiapkan instalasi…' : 'Instal Aplikasi Sekarang'}
             </button>
           ) : (
@@ -132,7 +151,7 @@ export function PWAInstallSheet({
               style={{ background: `linear-gradient(135deg, #2E5580, ${NAVY})` }}
             >
               <p className="flex items-center gap-1.5 text-xs font-bold" style={{ color: GOLD }}>
-                <i className="ri-smartphone-line" style={{ fontSize: 15 }} />
+                <Smartphone size={15} strokeWidth={1.75} />
                 Cara Pasang Aplikasi di HP Android
               </p>
               <p className="mt-1 text-[11px] leading-relaxed text-white/80">
@@ -154,7 +173,7 @@ export function PWAInstallSheet({
                   : { color: '#4b5563' }
               }
             >
-              <i className="ri-android-line" style={{ fontSize: 15 }} />
+              <Smartphone size={15} strokeWidth={1.75} />
               Android (Chrome)
             </button>
             <button
@@ -165,7 +184,7 @@ export function PWAInstallSheet({
                 guideTab === 'ios' ? { backgroundColor: NAVY, color: '#fff' } : { color: '#4b5563' }
               }
             >
-              <i className="ri-apple-line" style={{ fontSize: 15 }} />
+              <Laptop size={15} strokeWidth={1.75} />
               iPhone / iPad (Safari)
             </button>
           </div>
@@ -175,48 +194,51 @@ export function PWAInstallSheet({
               {[
                 {
                   num: 1,
-                  icon: 'ri-chrome-line',
+                  Icon: Globe,
                   title: 'Buka di Browser Google Chrome',
                   desc: 'Pastikan halaman ini dibuka menggunakan aplikasi Google Chrome (atau Edge / Samsung Internet) di HP Android Anda.',
                 },
                 {
                   num: 2,
-                  icon: 'ri-more-2-fill',
+                  Icon: MoreVertical,
                   title: 'Ketuk Menu Titik Tiga (⋮) di Kanan Atas',
                   desc: 'Atau ketuk tombol "Instal Aplikasi Sekarang" di atas jika muncul otomatis di browser Anda.',
                 },
                 {
                   num: 3,
-                  icon: 'ri-add-box-line',
+                  Icon: PlusSquare,
                   title: 'Pilih "Tambahkan ke layar utama" / "Instal aplikasi"',
                   desc: 'Pada pop-up konfirmasi yang muncul, ketuk tombol Instal atau Tambahkan.',
                 },
                 {
                   num: 4,
-                  icon: 'ri-apps-2-line',
+                  Icon: LayoutGrid,
                   title: 'Selesai — Buka dari Layar Utama',
                   desc: 'Ikon Pengingat Dzikir akan terpasang di beranda Android, terbuka layar penuh tanpa bar browser, dan bacaan tersimpan offline.',
                 },
-              ].map((step) => (
-                <div
-                  key={step.num}
-                  className="flex items-start gap-3 rounded-xl border border-gray-200 bg-gray-50/70 p-3"
-                >
-                  <span
-                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-black"
-                    style={{ backgroundColor: NAVY, color: GOLD }}
+              ].map((step) => {
+                const StepIcon = step.Icon;
+                return (
+                  <div
+                    key={step.num}
+                    className="flex items-start gap-3 rounded-xl border border-gray-200 bg-gray-50/70 p-3"
                   >
-                    {step.num}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="flex items-center gap-1.5 text-xs font-bold" style={{ color: NAVY }}>
-                      <i className={step.icon} style={{ fontSize: 14, color: '#9B7510' }} />
-                      {step.title}
-                    </p>
-                    <p className="mt-0.5 text-[11px] leading-relaxed text-gray-600">{step.desc}</p>
+                    <span
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-black"
+                      style={{ backgroundColor: NAVY, color: GOLD }}
+                    >
+                      {step.num}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="flex items-center gap-1.5 text-xs font-bold" style={{ color: NAVY }}>
+                        <StepIcon size={14} strokeWidth={1.75} style={{ color: '#9B7510' }} />
+                        {step.title}
+                      </p>
+                      <p className="mt-0.5 text-[11px] leading-relaxed text-gray-600">{step.desc}</p>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
 
               <div
                 className="mt-2 rounded-xl border p-3"
@@ -238,7 +260,7 @@ export function PWAInstallSheet({
                   className="mt-2 flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-[11px] font-bold shadow-sm active:scale-95"
                   style={{ color: NAVY, border: '1px solid rgba(30,58,95,0.2)' }}
                 >
-                  <i className="ri-file-copy-line" style={{ fontSize: 13 }} />
+                  <Copy size={13} strokeWidth={1.75} />
                   Salin Link Aplikasi
                 </button>
               </div>
@@ -248,59 +270,65 @@ export function PWAInstallSheet({
               {[
                 {
                   num: 1,
-                  icon: 'ri-safari-line',
+                  Icon: Compass,
                   title: 'Buka di Browser Safari',
                   desc: 'Instalasi PWA di iPhone & iPad hanya didukung melalui browser Safari.',
                 },
                 {
                   num: 2,
-                  icon: 'ri-share-2-line',
+                  Icon: Share2,
                   title: 'Ketuk Ikon Bagikan (Share)',
                   desc: 'Ketuk ikon kotak dengan panah ke atas di bilah bawah Safari.',
                 },
                 {
                   num: 3,
-                  icon: 'ri-add-box-line',
+                  Icon: PlusSquare,
                   title: 'Pilih "Add to Home Screen" / "Tambah ke Layar Utama"',
                   desc: 'Gulir daftar menu ke bawah, lalu ketuk Tambah di pojok kanan atas.',
                 },
-              ].map((step) => (
-                <div
-                  key={step.num}
-                  className="flex items-start gap-3 rounded-xl border border-gray-200 bg-gray-50/70 p-3"
-                >
-                  <span
-                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-black"
-                    style={{ backgroundColor: NAVY, color: GOLD }}
+              ].map((step) => {
+                const StepIcon = step.Icon;
+                return (
+                  <div
+                    key={step.num}
+                    className="flex items-start gap-3 rounded-xl border border-gray-200 bg-gray-50/70 p-3"
                   >
-                    {step.num}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="flex items-center gap-1.5 text-xs font-bold" style={{ color: NAVY }}>
-                      <i className={step.icon} style={{ fontSize: 14, color: '#9B7510' }} />
-                      {step.title}
-                    </p>
-                    <p className="mt-0.5 text-[11px] leading-relaxed text-gray-600">{step.desc}</p>
+                    <span
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-black"
+                      style={{ backgroundColor: NAVY, color: GOLD }}
+                    >
+                      {step.num}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="flex items-center gap-1.5 text-xs font-bold" style={{ color: NAVY }}>
+                        <StepIcon size={14} strokeWidth={1.75} style={{ color: '#9B7510' }} />
+                        {step.title}
+                      </p>
+                      <p className="mt-0.5 text-[11px] leading-relaxed text-gray-600">{step.desc}</p>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
 
           {/* Keunggulan PWA */}
           <div className="mt-4 grid grid-cols-3 gap-2 text-center">
             {[
-              { icon: 'ri-flashlight-line', label: 'Ringan & Cepat' },
-              { icon: 'ri-wifi-off-line', label: 'Siap Offline' },
-              { icon: 'ri-fullscreen-line', label: 'Layar Penuh' },
-            ].map((feat) => (
-              <div key={feat.label} className="rounded-xl bg-gray-50 px-2 py-2.5">
-                <i className={feat.icon} style={{ fontSize: 18, color: GOLD }} />
-                <p className="mt-1 text-[10px] font-bold" style={{ color: NAVY }}>
-                  {feat.label}
-                </p>
-              </div>
-            ))}
+              { Icon: Zap, label: 'Ringan & Cepat' },
+              { Icon: WifiOff, label: 'Siap Offline' },
+              { Icon: Maximize2, label: 'Layar Penuh' },
+            ].map((feat) => {
+              const FeatIcon = feat.Icon;
+              return (
+                <div key={feat.label} className="rounded-xl bg-gray-50 px-2 py-2.5">
+                  <FeatIcon size={18} strokeWidth={1.75} className="mx-auto" style={{ color: GOLD }} />
+                  <p className="mt-1 text-[10px] font-bold" style={{ color: NAVY }}>
+                    {feat.label}
+                  </p>
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -329,7 +357,7 @@ export function PWAInstallButton({ onOpenMenu }: { onOpenMenu: () => void }) {
           : { backgroundColor: 'rgba(255,255,255,0.14)', color: '#fff' }
       }
     >
-      <i className="ri-download-2-line" style={{ fontSize: 14 }} />
+      <Download size={14} strokeWidth={1.75} />
       <span>Instal</span>
     </button>
   );

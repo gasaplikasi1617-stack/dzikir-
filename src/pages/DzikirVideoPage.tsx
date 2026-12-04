@@ -1,3 +1,15 @@
+import {
+  ArrowLeft,
+  BookOpen,
+  CheckCircle2,
+  Film,
+  ListVideo,
+  Play,
+  Repeat,
+  Repeat1,
+  RotateCcw,
+  type LucideIcon,
+} from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { GOLD, NAVY } from '../data/dzikirMeta';
@@ -223,7 +235,7 @@ export function DzikirVideoPage({ variant }: { variant: DzikirKind }) {
                 data-idx={slideIdx}
                 className="flex h-full snap-start snap-always flex-col items-center justify-center px-8 text-center"
               >
-                <i className="ri-movie-2-line" style={{ fontSize: 48, color: GOLD }} />
+                <Film size={44} strokeWidth={1.5} style={{ color: GOLD }} />
                 <p className="mt-3 text-lg font-bold">
                   {episodes.length === 0 ? `Video ${title} menyusul` : 'Episode berikutnya menyusul'}
                 </p>
@@ -237,7 +249,7 @@ export function DzikirVideoPage({ variant }: { variant: DzikirKind }) {
                   className="mt-6 flex items-center gap-2 rounded-2xl px-5 py-3 text-sm font-black active:scale-95"
                   style={{ backgroundColor: GOLD, color: NAVY }}
                 >
-                  <i className="ri-book-open-line" style={{ fontSize: 18 }} />
+                  <BookOpen size={17} strokeWidth={1.75} />
                   Baca & Hitung {title}
                 </button>
                 {episodes.length > 0 && (
@@ -246,7 +258,7 @@ export function DzikirVideoPage({ variant }: { variant: DzikirKind }) {
                     onClick={() => scrollToSlide(0)}
                     className="mt-4 flex items-center gap-1.5 text-sm font-semibold text-white/70"
                   >
-                    <i className="ri-restart-line" style={{ fontSize: 16 }} />
+                    <RotateCcw size={15} strokeWidth={1.75} />
                     Tonton dari episode 1
                   </button>
                 )}
@@ -288,7 +300,7 @@ export function DzikirVideoPage({ variant }: { variant: DzikirKind }) {
                     className="absolute inset-0 h-full w-full object-cover opacity-60"
                   />
                   <span className="relative flex h-20 w-20 items-center justify-center rounded-full bg-black/50">
-                    <i className="ri-play-fill" style={{ fontSize: 44 }} />
+                    <Play size={38} strokeWidth={1.75} />
                   </span>
                 </button>
               )}
@@ -302,7 +314,7 @@ export function DzikirVideoPage({ variant }: { variant: DzikirKind }) {
                 >
                   {!playingState && countdown === null && (
                     <span className="flex h-20 w-20 items-center justify-center rounded-full bg-black/45">
-                      <i className="ri-play-fill" style={{ fontSize: 44 }} />
+                      <Play size={38} strokeWidth={1.75} />
                     </span>
                   )}
                 </button>
@@ -320,7 +332,7 @@ export function DzikirVideoPage({ variant }: { variant: DzikirKind }) {
                     className="pointer-events-auto mt-3 flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-black active:scale-95"
                     style={{ backgroundColor: GOLD, color: NAVY }}
                   >
-                    <i className="ri-book-open-line" style={{ fontSize: 15 }} />
+                    <BookOpen size={15} strokeWidth={1.75} />
                     Baca & hitung bacaan ini
                   </button>
                 </div>
@@ -339,7 +351,7 @@ export function DzikirVideoPage({ variant }: { variant: DzikirKind }) {
             onClick={() => navigate(-1)}
             className="pointer-events-auto p-2"
           >
-            <i className="ri-arrow-left-line" style={{ fontSize: 22 }} />
+            <ArrowLeft size={21} strokeWidth={1.75} />
           </button>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-bold">{title}</p>
@@ -365,17 +377,17 @@ export function DzikirVideoPage({ variant }: { variant: DzikirKind }) {
       {currentEp && (
         <div className="absolute bottom-[calc(env(safe-area-inset-bottom,0px)+150px)] right-2 z-30 flex flex-col items-center gap-4">
           <VideoActionButton
-            icon="ri-play-list-2-line"
+            Icon={ListVideo}
             label="Episode"
             onClick={() => setShowEpisodes(true)}
           />
           <VideoActionButton
-            icon="ri-book-open-line"
+            Icon={BookOpen}
             label="Baca"
             onClick={() => jumpToReaderAt(currentEp.index)}
           />
           <VideoActionButton
-            icon={autoNext ? 'ri-repeat-line' : 'ri-repeat-one-line'}
+            Icon={autoNext ? Repeat : Repeat1}
             label={autoNext ? 'Lanjut' : 'Ulang'}
             active={autoNext}
             onClick={toggleAutoNext}
@@ -472,9 +484,11 @@ export function DzikirVideoPage({ variant }: { variant: DzikirKind }) {
                     {idx + 1}
                     {!available && <span className="text-[9px] font-semibold">Segera</span>}
                     {watched && !isCurrent && (
-                      <i
-                        className="ri-checkbox-circle-fill absolute right-1 top-1"
-                        style={{ fontSize: 12, color: GOLD }}
+                      <CheckCircle2
+                        size={12}
+                        strokeWidth={2}
+                        className="absolute right-1 top-1"
+                        style={{ color: GOLD }}
                       />
                     )}
                   </button>
@@ -492,13 +506,13 @@ export function DzikirVideoPage({ variant }: { variant: DzikirKind }) {
 }
 
 function VideoActionButton({
-  icon,
+  Icon,
   label,
   onClick,
   active,
   ariaLabel,
 }: {
-  icon: string;
+  Icon: LucideIcon;
   label: string;
   onClick: () => void;
   active?: boolean;
@@ -520,7 +534,7 @@ function VideoActionButton({
             : { backgroundColor: 'rgba(0,0,0,0.45)' }
         }
       >
-        <i className={icon} style={{ fontSize: 22 }} />
+        <Icon size={21} strokeWidth={1.75} />
       </span>
       <span className="text-[10px] font-semibold drop-shadow">{label}</span>
     </button>

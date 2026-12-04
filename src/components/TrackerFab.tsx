@@ -1,3 +1,4 @@
+import { LayoutGrid, Smartphone, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
@@ -78,7 +79,7 @@ export function TrackerFab({ current = 'dzikir' }: { current?: string }) {
               className="flex h-8 w-8 items-center justify-center rounded-full"
               style={{ background: 'linear-gradient(135deg, #2E5580, #1E3A5F)' }}
             >
-              <i className="ri-smartphone-line" style={{ fontSize: 16, color: GOLD }} />
+              <Smartphone size={16} strokeWidth={1.75} style={{ color: GOLD }} />
             </span>
           </button>
 
@@ -122,15 +123,27 @@ export function TrackerFab({ current = 'dzikir' }: { current?: string }) {
           boxShadow: '0 6px 18px rgba(232,185,48,0.45)',
         }}
       >
-        <i
-          className={open ? 'ri-close-line' : 'ri-apps-2-line'}
-          style={{
-            fontSize: 23,
-            color: NAVY,
-            transition: 'transform 240ms cubic-bezier(0.34, 1.3, 0.64, 1)',
-            transform: open ? 'rotate(90deg)' : 'rotate(0deg)',
-          }}
-        />
+        {open ? (
+          <X
+            size={21}
+            strokeWidth={2}
+            style={{
+              color: NAVY,
+              transition: 'transform 240ms cubic-bezier(0.34, 1.3, 0.64, 1)',
+              transform: 'rotate(90deg)',
+            }}
+          />
+        ) : (
+          <LayoutGrid
+            size={21}
+            strokeWidth={1.75}
+            style={{
+              color: NAVY,
+              transition: 'transform 240ms cubic-bezier(0.34, 1.3, 0.64, 1)',
+              transform: 'rotate(0deg)',
+            }}
+          />
+        )}
       </button>
 
       <PWAInstallSheet open={installOpen} onClose={() => setInstallOpen(false)} />

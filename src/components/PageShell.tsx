@@ -1,3 +1,4 @@
+import { ArrowLeft } from 'lucide-react';
 import type React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { NAVY } from '../data/dzikirMeta';
@@ -41,7 +42,7 @@ export function PageShell({
               onClick={onBack ?? (() => navigate(-1))}
               className="p-2"
             >
-              <i className="ri-arrow-left-line" style={{ fontSize: 22 }} />
+              <ArrowLeft size={21} strokeWidth={1.75} />
             </button>
           ) : leftAction ? (
             leftAction

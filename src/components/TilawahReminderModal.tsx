@@ -1,3 +1,4 @@
+import { BookHeart, BookOpen } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { GOLD, NAVY } from '../data/dzikirMeta';
@@ -38,10 +39,11 @@ export function TilawahReminderModal() {
             className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl"
             style={{ backgroundColor: 'rgba(232,185,48,0.2)', color: GOLD }}
           >
-            <i
-              className={reminder.isFridayKahfi ? 'ri-sparkling-2-fill' : 'ri-book-open-fill'}
-              style={{ fontSize: 28 }}
-            />
+            {reminder.isFridayKahfi ? (
+              <BookHeart size={26} strokeWidth={1.75} />
+            ) : (
+              <BookOpen size={26} strokeWidth={1.75} />
+            )}
           </div>
           <p className="mt-3 text-[11px] font-bold uppercase tracking-wider" style={{ color: GOLD }}>
             {reminder.isFridayKahfi ? 'Amalan Sunnah Hari Jumat' : 'Pengingat Tilawah Harian'}
@@ -66,7 +68,7 @@ export function TilawahReminderModal() {
               className="flex h-12 w-full items-center justify-center gap-2 rounded-xl text-sm font-extrabold text-white active:scale-[0.98]"
               style={{ backgroundColor: NAVY }}
             >
-              <i className="ri-book-open-line" style={{ fontSize: 17, color: GOLD }} />
+              <BookOpen size={17} strokeWidth={1.75} style={{ color: GOLD }} />
               {reminder.ctaLabel}
             </button>
             <button

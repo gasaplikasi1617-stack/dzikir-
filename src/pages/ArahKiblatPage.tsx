@@ -1,3 +1,14 @@
+import {
+  CheckCircle2,
+  Compass,
+  Crosshair,
+  Loader2,
+  MapPin,
+  Move,
+  RefreshCw,
+  RotateCcw,
+  RotateCw,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PageShell } from '../components/PageShell';
 import { TrackerFab } from '../components/TrackerFab';
@@ -247,7 +258,7 @@ export function ArahKiblatPage() {
     ? {
         title: 'Tepat Menghadap Kiblat',
         sub: `Selisih ${absDelta.toFixed(1)}° · Lurus ke arah atas perangkat`,
-        icon: 'ri-checkbox-circle-fill',
+        Icon: CheckCircle2,
         bg: '#059669',
         text: '#FFFFFF',
       }
@@ -255,17 +266,18 @@ export function ArahKiblatPage() {
       ? {
           title: `Putar ke Kanan ${Math.round(absDelta)}°`,
           sub: 'Arahkan bagian atas HP searah jarum jam hingga panah sejajar',
-          icon: 'ri-clockwise-2-line',
+          Icon: RotateCw,
           bg: '#FFFFFF',
           text: NAVY,
         }
       : {
           title: `Putar ke Kiri ${Math.round(absDelta)}°`,
           sub: 'Arahkan bagian atas HP berlawanan jarum jam hingga panah sejajar',
-          icon: 'ri-anticlockwise-2-line',
+          Icon: RotateCcw,
           bg: '#FFFFFF',
           text: NAVY,
         };
+  const GuidanceIcon = guidance.Icon;
 
   return (
     <PageShell
@@ -280,10 +292,11 @@ export function ArahKiblatPage() {
           title="Perbarui lokasi GPS"
           className="p-2 text-white/90 active:bg-white/10 disabled:opacity-60"
         >
-          <i
-            className={locating ? 'ri-loader-4-line animate-spin' : 'ri-crosshair-2-line'}
-            style={{ fontSize: 19, color: GOLD }}
-          />
+          {locating ? (
+            <Loader2 size={19} strokeWidth={1.75} className="animate-spin" style={{ color: GOLD }} />
+          ) : (
+            <Crosshair size={19} strokeWidth={1.75} style={{ color: GOLD }} />
+          )}
         </button>
       }
     >
@@ -295,7 +308,7 @@ export function ArahKiblatPage() {
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
               style={{ backgroundColor: `${NAVY}12` }}
             >
-              <i className="ri-map-pin-2-fill" style={{ fontSize: 20, color: NAVY }} />
+              <MapPin size={19} strokeWidth={1.75} style={{ color: NAVY }} />
             </span>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
@@ -324,10 +337,11 @@ export function ArahKiblatPage() {
               className="flex shrink-0 items-center gap-1 rounded-xl px-3 py-2 text-xs font-bold text-white active:scale-95 disabled:opacity-60"
               style={{ backgroundColor: NAVY }}
             >
-              <i
-                className={locating ? 'ri-loader-4-line animate-spin' : 'ri-crosshair-2-line'}
-                style={{ fontSize: 14, color: GOLD }}
-              />
+              {locating ? (
+                <Loader2 size={14} strokeWidth={1.75} className="animate-spin" style={{ color: GOLD }} />
+              ) : (
+                <Crosshair size={14} strokeWidth={1.75} style={{ color: GOLD }} />
+              )}
               <span>{locating ? 'GPS…' : 'GPS'}</span>
             </button>
           </div>
@@ -352,7 +366,7 @@ export function ArahKiblatPage() {
                 : { color: '#6b7280' }
             }
           >
-            <i className="ri-compass-3-line" style={{ fontSize: 15 }} />
+            <Compass size={15} strokeWidth={1.75} />
             Sensor Kompas
           </button>
           <button
@@ -368,14 +382,14 @@ export function ArahKiblatPage() {
                 : { color: '#6b7280' }
             }
           >
-            <i className="ri-drag-move-2-line" style={{ fontSize: 15 }} />
+            <Move size={15} strokeWidth={1.75} />
             Putar Manual
           </button>
         </div>
 
         {mode === 'sensor' && sensorStatus === 'needs-permission' && (
           <div className="flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-3.5">
-            <i className="ri-compass-3-line shrink-0 text-amber-700" style={{ fontSize: 22 }} />
+            <Compass size={21} strokeWidth={1.75} className="shrink-0 text-amber-700" />
             <div className="min-w-0 flex-1">
               <p className="text-xs font-extrabold text-amber-950">Aktifkan Sensor Kompas</p>
               <p className="text-[11px] leading-snug text-amber-800">
@@ -409,7 +423,7 @@ export function ArahKiblatPage() {
               color: isAligned ? '#FFFFFF' : NAVY,
             }}
           >
-            <i className={guidance.icon} style={{ fontSize: 21 }} />
+            <GuidanceIcon size={20} strokeWidth={1.75} />
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-sm font-black leading-tight">{guidance.title}</p>
@@ -693,7 +707,7 @@ export function ArahKiblatPage() {
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
             style={{ backgroundColor: `${GOLD}26`, color: NAVY }}
           >
-            <i className="ri-refresh-line" style={{ fontSize: 18 }} />
+            <RefreshCw size={17} strokeWidth={1.75} />
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-xs font-extrabold" style={{ color: NAVY }}>

@@ -1,5 +1,18 @@
+import {
+  CalendarCheck,
+  ChevronRight,
+  Feather,
+  Film,
+  Flame,
+  ListChecks,
+  Loader2,
+  Play,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { MisykatIcon } from '../components/Icons';
 import { PageShell } from '../components/PageShell';
 import { DZIKIR_BENEFITS, GOLD, NAVY, getAudioUrl } from '../data/dzikirMeta';
 import {
@@ -119,7 +132,7 @@ function DzikirCover({
               className="flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold"
               style={{ backgroundColor: 'rgba(255,255,255,0.12)' }}
             >
-              <i className="ri-list-check" style={{ color: GOLD }} />
+              <ListChecks size={14} strokeWidth={1.75} style={{ color: GOLD }} />
               {items.length} dzikir
             </span>
             {streak > 0 && (
@@ -127,7 +140,7 @@ function DzikirCover({
                 className="flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold"
                 style={{ backgroundColor: GOLD, color: NAVY }}
               >
-                <i className="ri-fire-fill" />
+                <Flame size={14} strokeWidth={1.75} />
                 {streak} hari beruntun
               </span>
             )}
@@ -154,16 +167,13 @@ function DzikirCover({
             className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full transition-transform active:scale-90"
             style={{ backgroundColor: 'rgba(255,255,255,0.14)' }}
           >
-            <i
-              className={
-                isIntroLoading
-                  ? 'ri-loader-4-line animate-spin'
-                  : isIntroPlaying
-                    ? 'ri-volume-up-line'
-                    : 'ri-volume-mute-line'
-              }
-              style={{ fontSize: 18, color: GOLD }}
-            />
+            {isIntroLoading ? (
+              <Loader2 size={18} strokeWidth={1.75} className="animate-spin" style={{ color: GOLD }} />
+            ) : isIntroPlaying ? (
+              <Volume2 size={18} strokeWidth={1.75} style={{ color: GOLD }} />
+            ) : (
+              <VolumeX size={18} strokeWidth={1.75} style={{ color: GOLD }} />
+            )}
           </button>
 
           <p
@@ -192,7 +202,7 @@ function DzikirCover({
           style={{ transition: 'transform 150ms ease' }}
         >
           <span className="flex items-center gap-3">
-            <i className="ri-movie-2-line" style={{ fontSize: 24, color: NAVY }} />
+            <Film size={22} strokeWidth={1.75} style={{ color: NAVY }} />
             <span>
               <span className="block text-sm font-bold" style={{ color: NAVY }}>
                 Tonton Video Bacaan
@@ -215,7 +225,7 @@ function DzikirCover({
                 Menyusul
               </span>
             )}
-            <i className="ri-arrow-right-s-line text-gray-300" style={{ fontSize: 20 }} />
+            <ChevronRight size={19} strokeWidth={1.75} className="text-gray-300" />
           </span>
         </button>
 
@@ -226,7 +236,7 @@ function DzikirCover({
           style={{ transition: 'transform 150ms ease' }}
         >
           <span className="flex items-center gap-3">
-            <i className="ri-calendar-check-line" style={{ fontSize: 24, color: NAVY }} />
+            <CalendarCheck size={22} strokeWidth={1.75} style={{ color: NAVY }} />
             <span>
               <span className="block text-sm font-bold" style={{ color: NAVY }}>
                 Konsistensi Dzikir
@@ -239,18 +249,18 @@ function DzikirCover({
               className="flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold leading-tight"
               style={{ backgroundColor: `${GOLD}26`, color: NAVY }}
             >
-              <i className="ri-fire-fill" style={{ color: '#F5862E' }} />
+              <Flame size={15} strokeWidth={1.75} style={{ color: '#F5862E' }} />
               {streak} hari
               <br />
               berturut-turut
             </span>
-            <i className="ri-arrow-right-s-line text-gray-300" style={{ fontSize: 20 }} />
+            <ChevronRight size={19} strokeWidth={1.75} className="text-gray-300" />
           </span>
         </button>
 
         <div className="mt-4 w-full rounded-2xl bg-white p-4 shadow-sm">
           <span className="flex items-center gap-2">
-            <i className="ri-leaf-line" style={{ fontSize: 18, color: '#16A34A' }} />
+            <Feather size={17} strokeWidth={1.75} style={{ color: '#16A34A' }} />
             <span className="text-sm font-bold" style={{ color: NAVY }}>
               Manfaat {title}
             </span>
@@ -258,7 +268,7 @@ function DzikirCover({
           <div className="mt-3 grid grid-cols-4 gap-1">
             {DZIKIR_BENEFITS.map((b) => (
               <span key={b.label} className="flex flex-col items-center gap-1.5">
-                <i className={b.icon} style={{ fontSize: 22, color: GOLD }} />
+                <MisykatIcon name={b.icon} size={21} color={GOLD} />
                 <span
                   className="text-center text-[11px] font-semibold leading-tight"
                   style={{ color: NAVY }}
@@ -287,7 +297,7 @@ function DzikirCover({
             className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-black shadow-lg transition-transform active:scale-[0.98]"
             style={{ backgroundColor: GOLD, color: NAVY }}
           >
-            <i className="ri-play-fill" style={{ fontSize: 18 }} />
+            <Play size={17} strokeWidth={1.75} />
             {resumed ? 'Lanjutkan' : 'Mulai'} {title}
           </button>
         </div>

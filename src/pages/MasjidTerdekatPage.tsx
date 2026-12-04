@@ -9,6 +9,17 @@ import {
   useMap,
   useMapsLibrary,
 } from '@vis.gl/react-google-maps';
+import {
+  Car,
+  Crosshair,
+  Footprints,
+  Landmark,
+  Loader2,
+  LocateFixed,
+  MapPin,
+  Navigation,
+  Route,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PageShell } from '../components/PageShell';
 import { TrackerFab } from '../components/TrackerFab';
@@ -1004,10 +1015,11 @@ export function MasjidTerdekatPage() {
           title="Perbarui lokasi GPS"
           className="p-2 text-white/90 active:bg-white/10 disabled:opacity-60"
         >
-          <i
-            className={locating ? 'ri-loader-4-line animate-spin' : 'ri-crosshair-2-line'}
-            style={{ fontSize: 19, color: GOLD }}
-          />
+          {locating ? (
+            <Loader2 size={19} strokeWidth={1.75} className="animate-spin" style={{ color: GOLD }} />
+          ) : (
+            <Crosshair size={19} strokeWidth={1.75} style={{ color: GOLD }} />
+          )}
         </button>
       }
     >
@@ -1019,7 +1031,7 @@ export function MasjidTerdekatPage() {
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
               style={{ backgroundColor: `${NAVY}12` }}
             >
-              <i className="ri-map-pin-2-fill" style={{ fontSize: 20, color: NAVY }} />
+              <MapPin size={19} strokeWidth={1.75} style={{ color: NAVY }} />
             </span>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
@@ -1048,10 +1060,11 @@ export function MasjidTerdekatPage() {
               className="flex shrink-0 items-center gap-1 rounded-xl px-3 py-2 text-xs font-bold text-white active:scale-95 disabled:opacity-60"
               style={{ backgroundColor: NAVY }}
             >
-              <i
-                className={locating ? 'ri-loader-4-line animate-spin' : 'ri-crosshair-2-line'}
-                style={{ fontSize: 14, color: GOLD }}
-              />
+              {locating ? (
+                <Loader2 size={14} strokeWidth={1.75} className="animate-spin" style={{ color: GOLD }} />
+              ) : (
+                <Crosshair size={14} strokeWidth={1.75} style={{ color: GOLD }} />
+              )}
               <span>{locating ? 'GPS…' : 'GPS'}</span>
             </button>
           </div>
@@ -1092,7 +1105,7 @@ export function MasjidTerdekatPage() {
                   : { backgroundColor: '#f3f4f6', color: '#6b7280' }
               }
             >
-              <i className="ri-walk-line" style={{ fontSize: 16 }} />
+              <Footprints size={16} strokeWidth={1.75} />
             </button>
             <button
               type="button"
@@ -1106,7 +1119,7 @@ export function MasjidTerdekatPage() {
                   : { backgroundColor: '#f3f4f6', color: '#6b7280' }
               }
             >
-              <i className="ri-car-line" style={{ fontSize: 16 }} />
+              <Car size={16} strokeWidth={1.75} />
             </button>
           </div>
         </div>
@@ -1115,7 +1128,7 @@ export function MasjidTerdekatPage() {
         <div className="relative h-[275px] overflow-hidden rounded-2xl bg-gray-200 shadow-sm">
           {!configLoaded ? (
             <div className="flex h-full w-full items-center justify-center gap-2 text-xs font-semibold text-gray-500">
-              <i className="ri-loader-4-line animate-spin" style={{ fontSize: 16 }} />
+              <Loader2 size={16} strokeWidth={1.75} className="animate-spin" />
               Memuat Google Maps…
             </div>
           ) : useJsSdk ? (
@@ -1171,7 +1184,7 @@ export function MasjidTerdekatPage() {
             className="absolute bottom-3 left-3 z-10 flex items-center gap-1 rounded-xl bg-white/95 px-2.5 py-1.5 text-[11px] font-extrabold shadow-md active:scale-95"
             style={{ color: NAVY }}
           >
-            <i className="ri-focus-3-line" style={{ fontSize: 14, color: '#059669' }} />
+            <LocateFixed size={14} strokeWidth={1.75} style={{ color: '#059669' }} />
             Lokasi Saya
           </button>
         </div>
@@ -1182,16 +1195,13 @@ export function MasjidTerdekatPage() {
             className="flex items-center gap-3 rounded-2xl px-4 py-3 text-white shadow-sm"
             style={{ backgroundColor: '#059669' }}
           >
-            <i
-              className={
-                routing
-                  ? 'ri-loader-4-line animate-spin'
-                  : routeInfo?.travelMode === 'walking'
-                    ? 'ri-walk-line'
-                    : 'ri-car-line'
-              }
-              style={{ fontSize: 20 }}
-            />
+            {routing ? (
+              <Loader2 size={19} strokeWidth={1.75} className="animate-spin" />
+            ) : routeInfo?.travelMode === 'walking' ? (
+              <Footprints size={19} strokeWidth={1.75} />
+            ) : (
+              <Car size={19} strokeWidth={1.75} />
+            )}
             <div className="min-w-0 flex-1">
               <p className="truncate text-xs font-extrabold">
                 {routing ? 'Menghitung rute terbaik…' : routeInfo?.mosqueName}
@@ -1249,7 +1259,7 @@ export function MasjidTerdekatPage() {
           </div>
           {searching && (
             <span className="flex items-center gap-1 text-[11px] font-semibold text-gray-500">
-              <i className="ri-loader-4-line animate-spin" style={{ fontSize: 13 }} />
+              <Loader2 size={13} strokeWidth={1.75} className="animate-spin" />
               Mencari…
             </span>
           )}
@@ -1330,7 +1340,7 @@ export function MasjidTerdekatPage() {
                       color: isSelected ? '#FFFFFF' : '#059669',
                     }}
                   >
-                    <i className="ri-ancient-pavilion-line" style={{ fontSize: 20 }} />
+                    <Landmark size={19} strokeWidth={1.75} />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5">
@@ -1352,7 +1362,7 @@ export function MasjidTerdekatPage() {
                       {mosque.address}
                     </span>
                     <span className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-emerald-700">
-                      <i className="ri-map-pin-range-line" style={{ fontSize: 12 }} />
+                      <MapPin size={12} strokeWidth={1.75} />
                       {formatDistanceMeters(mosque.distanceMeters)}
                     </span>
                   </span>
@@ -1369,7 +1379,7 @@ export function MasjidTerdekatPage() {
                     className="flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold text-white active:scale-[0.98]"
                     style={{ backgroundColor: isRouting ? '#059669' : NAVY }}
                   >
-                    <i className="ri-route-line" style={{ fontSize: 15, color: GOLD }} />
+                    <Route size={15} strokeWidth={1.75} style={{ color: GOLD }} />
                     {isRouting ? 'Rute Ditampilkan' : 'Lihat Rute'}
                   </button>
 
@@ -1380,7 +1390,7 @@ export function MasjidTerdekatPage() {
                     className="flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold active:scale-[0.98]"
                     style={{ backgroundColor: '#EEF3F9', color: NAVY }}
                   >
-                    <i className="ri-navigation-line" style={{ fontSize: 15 }} />
+                    <Navigation size={15} strokeWidth={1.75} />
                     Navigasi
                   </a>
                 </div>

@@ -1,3 +1,14 @@
+import {
+  AlarmClock,
+  Bookmark,
+  PlayCircle,
+  RefreshCw,
+  Search,
+  Trash2,
+  WifiOff,
+  X,
+  XCircle,
+} from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PageShell } from '../components/PageShell';
@@ -116,9 +127,10 @@ export function QuranPage() {
           className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-white/15 px-3 text-xs font-semibold text-white active:scale-95"
           aria-label="Pengingat Tilawah"
         >
-          <i
-            className={reminder.enabled ? 'ri-alarm-fill' : 'ri-alarm-line'}
-            style={{ fontSize: 16, color: reminder.enabled ? GOLD : '#ffffff' }}
+          <AlarmClock
+            size={16}
+            strokeWidth={1.75}
+            style={{ color: reminder.enabled ? GOLD : '#ffffff' }}
           />
           <span className="whitespace-nowrap">
             {reminder.enabled ? reminder.time : 'Pengingat'}
@@ -168,7 +180,7 @@ export function QuranPage() {
                 className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold text-slate-900 active:scale-95"
                 style={{ backgroundColor: GOLD }}
               >
-                <i className="ri-play-circle-line" style={{ fontSize: 16 }} />
+                <PlayCircle size={16} strokeWidth={1.75} />
                 Lanjut
               </button>
             ) : (
@@ -226,9 +238,10 @@ export function QuranPage() {
 
         {/* Pencarian */}
         <div className="relative mt-3">
-          <i
-            className="ri-search-line pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-            style={{ fontSize: 17 }}
+          <Search
+            size={17}
+            strokeWidth={1.75}
+            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
           />
           <input
             type="search"
@@ -247,7 +260,7 @@ export function QuranPage() {
               aria-label="Hapus pencarian"
               className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center text-slate-400"
             >
-              <i className="ri-close-circle-fill" style={{ fontSize: 18 }} />
+              <XCircle size={17} strokeWidth={1.75} />
             </button>
           )}
         </div>
@@ -306,7 +319,7 @@ export function QuranPage() {
               </div>
             ) : error ? (
               <div className="rounded-2xl border border-red-200 bg-white p-6 text-center">
-                <i className="ri-wifi-off-line text-red-500" style={{ fontSize: 28 }} />
+                <WifiOff size={28} strokeWidth={1.75} className="mx-auto text-red-500" />
                 <p className="mt-2 text-sm font-semibold text-slate-800">{error}</p>
                 <button
                   type="button"
@@ -314,7 +327,7 @@ export function QuranPage() {
                   className="mt-4 inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 text-xs font-bold text-white"
                   style={{ backgroundColor: NAVY }}
                 >
-                  <i className="ri-refresh-line" style={{ fontSize: 15 }} />
+                  <RefreshCw size={15} strokeWidth={1.75} />
                   Muat Ulang
                 </button>
               </div>
@@ -468,7 +481,7 @@ export function QuranPage() {
           <div className="mt-3">
             {bookmarks.length === 0 ? (
               <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
-                <i className="ri-bookmark-line text-slate-300" style={{ fontSize: 32 }} />
+                <Bookmark size={30} strokeWidth={1.5} className="mx-auto text-slate-300" />
                 <p className="mt-2 text-sm font-bold text-slate-800">Belum ada ayat tersimpan</p>
                 <p className="mt-1 text-xs text-slate-500">
                   Ketuk ikon simpan pada ayat mana saja saat membaca Al-Qur’an.
@@ -498,7 +511,7 @@ export function QuranPage() {
                         aria-label="Hapus penanda"
                         className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-400 hover:bg-red-50 hover:text-red-500"
                       >
-                        <i className="ri-delete-bin-line" style={{ fontSize: 17 }} />
+                        <Trash2 size={16} strokeWidth={1.75} />
                       </button>
                     </div>
                     <button
@@ -544,7 +557,7 @@ export function QuranPage() {
                 aria-label="Tutup"
                 className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-500"
               >
-                <i className="ri-close-line" style={{ fontSize: 22 }} />
+                <X size={21} strokeWidth={1.75} />
               </button>
             </div>
 

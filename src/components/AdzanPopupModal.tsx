@@ -1,3 +1,4 @@
+import { Check, Landmark, Loader2, MapPin, MoonStar, Sun, Volume1, Volume2 } from 'lucide-react';
 import { useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
@@ -57,7 +58,7 @@ export function AdzanPopupModal() {
             className="mx-auto mt-4 flex h-16 w-16 items-center justify-center rounded-2xl shadow-lg"
             style={{ backgroundColor: 'rgba(232,185,48,0.16)', border: `1px solid ${GOLD}55` }}
           >
-            <i className="ri-ancient-pavilion-line" style={{ fontSize: 32, color: GOLD }} />
+            <Landmark size={30} strokeWidth={1.75} style={{ color: GOLD }} />
           </div>
 
           <p
@@ -76,7 +77,7 @@ export function AdzanPopupModal() {
             <span className="font-bold tabular-nums text-white">{popup.timeText}</span>
             <span>·</span>
             <span className="flex items-center gap-1 truncate">
-              <i className="ri-map-pin-2-line" style={{ color: GOLD, fontSize: 14 }} />
+              <MapPin size={14} strokeWidth={1.75} style={{ color: GOLD }} />
               {popup.locationName}
             </span>
           </p>
@@ -95,7 +96,7 @@ export function AdzanPopupModal() {
                     className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-black active:scale-95"
                     style={{ backgroundColor: GOLD, color: NAVY }}
                   >
-                    <i className="ri-volume-up-fill" style={{ fontSize: 16 }} />
+                    <Volume2 size={16} strokeWidth={1.75} />
                     Putar Suara Adzan ({Math.round(settings.volume * 100)}%)
                   </button>
                 </>
@@ -106,16 +107,13 @@ export function AdzanPopupModal() {
                       className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
                       style={{ backgroundColor: 'rgba(232,185,48,0.2)' }}
                     >
-                      <i
-                        className={
-                          adzanState.isLoading
-                            ? 'ri-loader-4-line animate-spin'
-                            : adzanState.isPlaying
-                              ? 'ri-volume-up-fill'
-                              : 'ri-volume-down-line'
-                        }
-                        style={{ fontSize: 18, color: GOLD }}
-                      />
+                      {adzanState.isLoading ? (
+                        <Loader2 size={18} strokeWidth={1.75} className="animate-spin" style={{ color: GOLD }} />
+                      ) : adzanState.isPlaying ? (
+                        <Volume2 size={18} strokeWidth={1.75} style={{ color: GOLD }} />
+                      ) : (
+                        <Volume1 size={18} strokeWidth={1.75} style={{ color: GOLD }} />
+                      )}
                     </span>
                     <div>
                       <p className="text-xs font-bold text-white">
@@ -160,7 +158,11 @@ export function AdzanPopupModal() {
                 className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-black shadow-md active:scale-[0.98]"
                 style={{ backgroundColor: GOLD, color: NAVY }}
               >
-                <i className={popup.prayerKey === 'fajr' ? 'ri-sun-line' : 'ri-moon-clear-line'} />
+                {popup.prayerKey === 'fajr' ? (
+                  <Sun size={16} strokeWidth={1.75} />
+                ) : (
+                  <MoonStar size={16} strokeWidth={1.75} />
+                )}
                 {dzikirLabel}
               </button>
             )}
@@ -174,7 +176,7 @@ export function AdzanPopupModal() {
                   : { backgroundColor: GOLD, color: NAVY }
               }
             >
-              <i className="ri-check-line" style={{ fontSize: 18 }} />
+              <Check size={17} strokeWidth={1.75} />
               {adzanState.isPlaying ? 'Matikan Adzan & Tutup' : 'Mengerti & Tutup'}
             </button>
           </div>
