@@ -2,6 +2,7 @@ import {
   AlarmClock,
   Bookmark,
   BookOpen,
+  Clock,
   PlayCircle,
   RefreshCw,
   Search,
@@ -45,6 +46,14 @@ import {
 } from '../utils/quranStorage';
 
 const TARGET_AYAH_PRESETS = [5, 10, 20, 50, 100];
+
+function formatLongestQuranDuration(totalSec: number): string {
+  const sec = Math.max(0, Math.round(totalSec));
+  if (sec === 0) return 'Belum tercatat';
+  if (sec < 60) return `${sec} detik`;
+  const mins = Math.round(sec / 60);
+  return `${mins} menit`;
+}
 
 export function QuranPage() {
   const navigate = useNavigate();
@@ -304,6 +313,16 @@ export function QuranPage() {
               </p>
               <p className="text-[11px] font-medium text-slate-600">sudah membaca</p>
             </div>
+          </div>
+
+          <div className="mt-2 flex items-center justify-between gap-2 border-t border-slate-100 pt-2 text-[11px] text-slate-500">
+            <span className="flex items-center gap-1.5">
+              <Clock size={12} strokeWidth={1.75} style={{ color: NAVY }} />
+              Baca Al-Qur’an terlama hari ini
+            </span>
+            <span className="font-bold tabular-nums" style={{ color: NAVY }}>
+              {formatLongestQuranDuration(community.quranMaxSec)}
+            </span>
           </div>
 
           <button

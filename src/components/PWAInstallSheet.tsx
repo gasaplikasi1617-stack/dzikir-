@@ -33,6 +33,7 @@ export function PWAInstallSheet({
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [guideTab, setGuideTab] = useState<'android' | 'ios'>(() => (isIOS ? 'ios' : 'android'));
   const [installing, setInstalling] = useState(false);
+  const [installHint, setInstallHint] = useState<string | null>(null);
   const sheet = useSheetDrag(open, onClose);
 
   if (!open) return null;
@@ -40,17 +41,28 @@ export function PWAInstallSheet({
   const handleInstallNow = async () => {
     navigator.vibrate?.(10);
     setInstalling(true);
+    setInstallHint(null);
     try {
       const result = await install();
       if (result === 'accepted') {
         showToast('Alhamdulillah', 'Aplikasi Pengingat Dzikir sedang dipasang ke layar utama.', 2600);
         sheet.close();
+      } else if (result === 'dismissed') {
+        setInstallHint('Instalasi dibatalkan. Anda dapat menekan tombol ini lagi kapan saja.');
       } else if (result === 'unavailable') {
-        showToast(
-          'Gunakan Menu Chrome (⋮)',
-          'Ketuk titik tiga kanan atas Chrome lalu pilih "Tambahkan ke layar utama".',
-          3200
-        );
+        if (isIOS) {
+          setGuideTab('ios');
+          const msg =
+            'Di iPhone/iPad, ketuk ikon Bagikan (Share) di bawah Safari lalu pilih "Add to Home Screen".';
+          setInstallHint(msg);
+          showToast('Gunakan Safari (Share)', msg, 3400);
+        } else {
+          setGuideTab('android');
+          const msg =
+            'Pop-up otomatis belum tersedia di browser ini. Ketuk menu titik tiga (⋮) di kanan atas Chrome lalu pilih "Instal aplikasi" atau "Tambahkan ke layar utama".';
+          setInstallHint(msg);
+          showToast('Gunakan Menu Chrome (⋮)', 'Ketuk titik tiga kanan atas lalu pilih "Tambahkan ke layar utama".', 3200);
+        }
       }
     } finally {
       setInstalling(false);
@@ -130,34 +142,49 @@ export function PWAInstallSheet({
                 menggunakannya secara offline.
               </p>
             </div>
-          ) : isInstallable ? (
-            <button
-              type="button"
-              disabled={installing}
-              onClick={() => void handleInstallNow()}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-black shadow-md transition-transform active:scale-[0.98] disabled:opacity-60"
-              style={{ backgroundColor: GOLD, color: NAVY }}
-            >
-              {installing ? (
-                <Loader2 size={18} strokeWidth={1.75} className="animate-spin" />
-              ) : (
-                <Download size={18} strokeWidth={1.75} />
-              )}
-              {installing ? 'Menyiapkan instalasi…' : 'Instal Aplikasi Sekarang'}
-            </button>
           ) : (
-            <div
-              className="rounded-2xl p-3.5 text-white"
-              style={{ background: `linear-gradient(135deg, #2E5580, ${NAVY})` }}
-            >
-              <p className="flex items-center gap-1.5 text-xs font-bold" style={{ color: GOLD }}>
-                <Smartphone size={15} strokeWidth={1.75} />
-                Cara Pasang Aplikasi di HP Android
-              </p>
-              <p className="mt-1 text-[11px] leading-relaxed text-white/80">
-                Jika tombol instal otomatis belum muncul, Anda bisa memasangnya langsung lewat
-                menu browser Android mengikuti langkah di bawah ini.
-              </p>
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                disabled={installing}
+                onClick={() => void handleInstallNow()}
+                className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-black shadow-md transition-transform active:scale-[0.98] disabled:opacity-60"
+                style={{ backgroundColor: GOLD, color: NAVY }}
+              >
+                {installing ? (
+                  <Loader2 size={18} strokeWidth={1.75} className="animate-spin" />
+                ) : (
+                  <Download size={18} strokeWidth={1.75} />
+                )}
+                {installing ? 'Menyiapkan instalasi…' : 'Instal Aplikasi Sekarang'}
+              </button>
+
+              {installHint ? (
+                <div
+                  className="rounded-xl border p-3 text-left text-[11px] leading-relaxed"
+                  style={{
+                    borderColor: 'rgba(30,58,95,0.2)',
+                    backgroundColor: '#EEF3F9',
+                    color: NAVY,
+                  }}
+                >
+                  {installHint}
+                </div>
+              ) : !isInstallable ? (
+                <div
+                  className="rounded-2xl p-3.5 text-white"
+                  style={{ background: `linear-gradient(135deg, #2E5580, ${NAVY})` }}
+                >
+                  <p className="flex items-center gap-1.5 text-xs font-bold" style={{ color: GOLD }}>
+                    <Smartphone size={15} strokeWidth={1.75} />
+                    Cara Pasang Aplikasi di HP Android
+                  </p>
+                  <p className="mt-1 text-[11px] leading-relaxed text-white/80">
+                    Ketuk tombol <b>Instal Aplikasi Sekarang</b> di atas, atau ikuti langkah menu browser di
+                    bawah ini jika pop-up otomatis belum muncul.
+                  </p>
+                </div>
+              ) : null}
             </div>
           )}
 

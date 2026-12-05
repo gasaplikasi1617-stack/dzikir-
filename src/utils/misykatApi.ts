@@ -9,6 +9,7 @@ export interface CommunityStats {
   activePetang: number;
   quranDone: number;
   quranActive: number;
+  quranMaxSec: number;
 }
 
 const MANIFEST_CACHE_KEY = 'cache:dzikir_audio_manifest';
@@ -96,6 +97,7 @@ function parseCommunityPayload(raw: unknown): CommunityStats | null {
     activePetang: Number(d.activePetang ?? 0),
     quranDone: Number(d.quranDone ?? 0),
     quranActive: Number(d.quranActive ?? 0),
+    quranMaxSec: Number(d.quranMaxSec ?? 0),
   };
 }
 
@@ -122,13 +124,22 @@ export function getInitialCommunityStats(
           activePetang: Number(parsed.stats.activePetang ?? 0),
           quranDone: Number(parsed.stats.quranDone ?? 0),
           quranActive: Number(parsed.stats.quranActive ?? 0),
+          quranMaxSec: Number(parsed.stats.quranMaxSec ?? 0),
         };
       }
     }
   } catch {
     // ignore
   }
-  return { pagiDone: 0, petangDone: 0, activePagi: 0, activePetang: 0, quranDone: 0, quranActive: 0 };
+  return {
+    pagiDone: 0,
+    petangDone: 0,
+    activePagi: 0,
+    activePetang: 0,
+    quranDone: 0,
+    quranActive: 0,
+    quranMaxSec: 0,
+  };
 }
 
 export async function fetchCommunityStats(

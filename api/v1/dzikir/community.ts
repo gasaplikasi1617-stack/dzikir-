@@ -46,6 +46,7 @@ export interface CommunityStatsPayload {
   activePetang: number;
   quranDone: number;
   quranActive: number;
+  quranMaxSec: number;
 }
 
 const DEFAULT_GAS_WEBAPP_URL =
@@ -471,10 +472,17 @@ function computeCommunityStats(
   }
 
   const quranDoneSet = new Set<string>(explicitQuranDoneSet);
+  let quranMaxSec = 0;
   for (const [vid, totalSec] of quranSecByVisitor.entries()) {
+    if (totalSec > quranMaxSec) {
+      quranMaxSec = totalSec;
+    }
     if (totalSec >= MIN_QURAN_COMPLETE_SEC) {
       quranDoneSet.add(vid);
     }
+  }
+  if (explicitQuranDoneSet.size > 0 && quranMaxSec < MIN_QURAN_COMPLETE_SEC) {
+    quranMaxSec = MIN_QURAN_COMPLETE_SEC;
   }
 
   const activePagiSet = new Set<string>();
@@ -512,6 +520,7 @@ function computeCommunityStats(
     activePetang: activePetangSet.size,
     quranDone: quranDoneSet.size,
     quranActive: activeQuranSet.size,
+    quranMaxSec,
   };
 }
 
@@ -581,6 +590,7 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
           activePetang: 0,
           quranDone: 0,
           quranActive: 0,
+          quranMaxSec: 0,
         },
       });
       return;
@@ -607,6 +617,7 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
           activePetang: 0,
           quranDone: 0,
           quranActive: 0,
+          quranMaxSec: 0,
         },
       });
     }

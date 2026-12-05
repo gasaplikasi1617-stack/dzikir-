@@ -329,7 +329,7 @@ function OwnerAnalyticsInner() {
 
     const pageMap = new Map<
       string,
-      { label: string; path: string; hits: number; totalSec: number }
+      { label: string; path: string; hits: number; visitors: Set<string>; totalSec: number }
     >();
     for (const ev of filteredEvents) {
       const key = ev.pageLabel || ev.path;
@@ -337,12 +337,26 @@ function OwnerAnalyticsInner() {
       const cur = pageMap.get(key);
       if (cur) {
         cur.hits += 1;
+        cur.visitors.add(ev.visitorId);
         cur.totalSec += dur;
       } else {
-        pageMap.set(key, { label: key, path: ev.path, hits: 1, totalSec: dur });
+        pageMap.set(key, {
+          label: key,
+          path: ev.path,
+          hits: 1,
+          visitors: new Set([ev.visitorId]),
+          totalSec: dur,
+        });
       }
     }
     const topPages = Array.from(pageMap.values())
+      .map((p) => ({
+        label: p.label,
+        path: p.path,
+        hits: p.hits,
+        uniqueVisitors: p.visitors.size,
+        totalSec: p.totalSec,
+      }))
       .sort((a, b) => b.hits - a.hits)
       .slice(0, 8);
 
@@ -979,7 +993,7 @@ function OwnerAnalyticsInner() {
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="truncate font-bold text-gray-800">{pg.label}</span>
                     <span className="shrink-0 font-bold tabular-nums text-gray-600">
-                      {pg.hits} ({share}%)
+                      {pg.hits} hit · {pg.uniqueVisitors} org ({share}%)
                       {avgPageSec > 0 ? ` · ${formatDuration(avgPageSec)}` : ''}
                     </span>
                   </div>
