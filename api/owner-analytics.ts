@@ -141,6 +141,7 @@ function createEmptyStore(): AnalyticsStoreData {
 
 let memoryStore: AnalyticsStoreData | null = null;
 const visitDurationOverlay = new Map<string, number>();
+const visitCityOverlay = new Map<string, string>();
 
 function rememberVisitDuration(visitId: string, durationSec: number): void {
   const prev = visitDurationOverlay.get(visitId) ?? 0;
@@ -151,6 +152,82 @@ function rememberVisitDuration(visitId: string, durationSec: number): void {
     const oldestKey = visitDurationOverlay.keys().next().value;
     if (oldestKey) visitDurationOverlay.delete(oldestKey);
   }
+}
+
+function rememberVisitCity(visitId: string, city: string): void {
+  const cleaned = city.trim().slice(0, 64);
+  if (!cleaned) return;
+  visitCityOverlay.set(visitId, cleaned);
+  if (visitCityOverlay.size > 4000) {
+    const oldestKey = visitCityOverlay.keys().next().value;
+    if (oldestKey) visitCityOverlay.delete(oldestKey);
+  }
+}
+
+const GEO_CITY_MAP: Record<string, string> = {
+  'south jakarta': 'Jaksel',
+  'jakarta selatan': 'Jaksel',
+  'central jakarta': 'Jakpus',
+  'jakarta pusat': 'Jakpus',
+  'west jakarta': 'Jakbar',
+  'jakarta barat': 'Jakbar',
+  'east jakarta': 'Jaktim',
+  'jakarta timur': 'Jaktim',
+  'north jakarta': 'Jakut',
+  'jakarta utara': 'Jakut',
+  'south tangerang': 'Tangsel',
+  'tangerang selatan': 'Tangsel',
+  'special capital region of jakarta': 'Jakarta',
+  'daerah khusus ibukota jakarta': 'Jakarta',
+  'dki jakarta': 'Jakarta',
+  'special region of yogyakarta': 'Yogya',
+  'daerah istimewa yogyakarta': 'Yogya',
+  'yogyakarta': 'Yogya',
+  'di yogyakarta': 'Yogya',
+  'banda aceh': 'B. Aceh',
+  'bandar lampung': 'B. Lampung',
+  'balikpapan': 'Bpn',
+  'banjarmasin': 'Bjm',
+  'pekanbaru': 'Pku',
+  'palembang': 'Plg',
+  'tasikmalaya': 'Tasik',
+  'purwokerto': 'Pwt',
+  'tanjung pinang': 'Tj. Pinang',
+  'pangkal pinang': 'P. Pinang',
+};
+
+function normalizeCityLabel(raw: string): string {
+  const cleaned = raw
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/^(Kota|Kabupaten|Kab\.?)\s+/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned || /^(unknown|null|undefined|n\/a|-)$/i.test(cleaned)) return '';
+  const mapped = GEO_CITY_MAP[cleaned.toLowerCase()];
+  if (mapped) return mapped;
+  return cleaned.slice(0, 64);
+}
+
+function extractGeoCityFromHeaders(req: ApiReqLike): string {
+  const candidates = [
+    req.headers?.['x-vercel-ip-city'],
+    req.headers?.['X-Vercel-IP-City'],
+    req.headers?.['cf-ipcity'],
+    req.headers?.['x-geo-city'],
+  ];
+  for (const rawHeader of candidates) {
+    const rawVal = Array.isArray(rawHeader) ? (rawHeader[0] ?? '') : (rawHeader ?? '');
+    if (!rawVal) continue;
+    let decoded = rawVal;
+    try {
+      decoded = decodeURIComponent(rawVal);
+    } catch {
+      decoded = rawVal;
+    }
+    const normalized = normalizeCityLabel(decoded);
+    if (normalized) return normalized;
+  }
+  return '';
 }
 
 function isVercelRuntime(): boolean {
@@ -245,6 +322,7 @@ async function callGasWebApp(
     | 'writeConfig'
     | 'recordHit'
     | 'updateDuration'
+    | 'updateCity'
     | 'purgeVisits',
   payload: Record<string, unknown> = {}
 ): Promise<GasResponsePayload> {
@@ -306,6 +384,8 @@ function mapGasStore(payload: GasResponsePayload): AnalyticsStoreData {
     if (!item || typeof item !== 'object') continue;
     const r = item as Record<string, unknown>;
     if (typeof r.id !== 'string' || typeof r.visitorId !== 'string') continue;
+    const overlayCity = visitCityOverlay.get(r.id);
+    const rawCity = typeof r.city === 'string' ? r.city : '';
     events.push({
       id: r.id,
       visitorId: r.visitorId,
@@ -320,7 +400,7 @@ function mapGasStore(payload: GasResponsePayload): AnalyticsStoreData {
       osFamily: ALLOWED_OS.has(r.osFamily as OsFamily) ? (r.osFamily as OsFamily) : 'Lainnya',
       appMode: ALLOWED_MODES.has(r.appMode as AppMode) ? (r.appMode as AppMode) : 'browser',
       referrerHost: typeof r.referrerHost === 'string' ? r.referrerHost : 'direct',
-      city: typeof r.city === 'string' ? r.city : '',
+      city: overlayCity || rawCity,
       isNewVisitor: Boolean(r.isNewVisitor),
       createdAtMs:
         typeof r.createdAtMs === 'number' ? r.createdAtMs : Number(r.createdAtMs || Date.now()),
@@ -702,7 +782,7 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
         });
         return;
       }
-      if (method === 'POST' && action === 'hit') {
+      if (method === 'POST' && (action === 'hit' || action === 'duration' || action === 'city')) {
         res.status(202).json({ ok: false, skipped: true });
         return;
       }
@@ -710,32 +790,7 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
       return;
     }
 
-    const includeEventsOnRead = action === 'dashboard' || (!gasCfg && action !== 'duration');
-
-    let store: AnalyticsStoreData;
-    try {
-      store = await readStore(includeEventsOnRead);
-    } catch (readErr) {
-      if (gasCfg && method === 'GET' && action === 'status') {
-        res.status(200).json({
-          configured: usingEnvPasscode,
-          usingEnvPasscode,
-          storageMode,
-          configError: cleanGasErrorMessage(readErr),
-          envDiagnostics,
-        });
-        return;
-      }
-      if (gasCfg && method === 'POST' && (action === 'hit' || action === 'duration')) {
-        res.status(202).json({ ok: false, skipped: true });
-        return;
-      }
-      throw readErr;
-    }
-
-    const configured = usingEnvPasscode || store.auth !== null;
-
-    // 1. Public silent visitor hit intake (write-only)
+    // 1. Public silent visitor hit intake (write-only; skip readConfig when GAS is active so single round-trip stays fast)
     if (method === 'POST' && action === 'hit') {
       const body = await readBodyObject(req);
       const ev = validateHitPayload(body);
@@ -747,6 +802,9 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
         res.status(200).json({ ok: false, skipped: true });
         return;
       }
+      if (!ev.city) {
+        ev.city = extractGeoCityFromHeaders(req);
+      }
       ev.durationSec = 0;
       if (gasCfg) {
         try {
@@ -756,14 +814,15 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
           return;
         }
       } else {
+        const localStore = await readStore(true);
         const nextStore: AnalyticsStoreData = {
-          ...store,
-          totalHits: store.totalHits + 1,
-          events: [ev, ...store.events].slice(0, MAX_EVENTS),
+          ...localStore,
+          totalHits: localStore.totalHits + 1,
+          events: [ev, ...localStore.events].slice(0, MAX_EVENTS),
         };
         await writeStore(nextStore);
       }
-      res.status(200).json({ ok: true, id: ev.id });
+      res.status(200).json({ ok: true, id: ev.id, city: ev.city });
       return;
     }
 
@@ -798,8 +857,9 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
           // Keep warm memory overlay even if Apps Script hasn't added updateDuration yet
         }
       } else {
+        const localStore = await readStore(true);
         let changed = false;
-        const nextEvents = store.events.map((ev) => {
+        const nextEvents = localStore.events.map((ev) => {
           if (ev.id === visitId) {
             const cur = ev.durationSec ?? 0;
             if (durationSec > cur) {
@@ -810,13 +870,82 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
           return ev;
         });
         if (changed) {
-          await writeStore({ ...store, events: nextEvents });
+          await writeStore({ ...localStore, events: nextEvents });
         }
       }
 
       res.status(200).json({ ok: true });
       return;
     }
+
+    // 1c. Public silent visitor city update when GPS resolves after initial hit (never increments totalHits)
+    if (method === 'POST' && action === 'city') {
+      const body = await readBodyObject(req);
+      const visitId = typeof body.visitId === 'string' ? body.visitId.trim() : '';
+      const sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : '';
+      const city =
+        typeof body.city === 'string' ? normalizeCityLabel(body.city).slice(0, 64) : '';
+
+      if (
+        !/^[a-zA-Z0-9_-]{8,64}$/.test(visitId) ||
+        !/^[a-zA-Z0-9_-]{8,64}$/.test(sessionId) ||
+        !city
+      ) {
+        res.status(400).json({ ok: false, error: 'Payload kota tidak valid.' });
+        return;
+      }
+
+      rememberVisitCity(visitId, city);
+
+      if (gasCfg) {
+        try {
+          await callGasWebApp(gasCfg, 'updateCity', {
+            visitId,
+            sessionId,
+            city,
+          });
+        } catch {
+          // Keep warm memory overlay even if Apps Script hasn't added updateCity yet
+        }
+      } else {
+        const localStore = await readStore(true);
+        let changed = false;
+        const nextEvents = localStore.events.map((ev) => {
+          if (ev.id === visitId && ev.city !== city) {
+            changed = true;
+            return { ...ev, city };
+          }
+          return ev;
+        });
+        if (changed) {
+          await writeStore({ ...localStore, events: nextEvents });
+        }
+      }
+
+      res.status(200).json({ ok: true, city });
+      return;
+    }
+
+    const includeEventsOnRead = action === 'dashboard' || !gasCfg;
+
+    let store: AnalyticsStoreData;
+    try {
+      store = await readStore(includeEventsOnRead);
+    } catch (readErr) {
+      if (gasCfg && method === 'GET' && action === 'status') {
+        res.status(200).json({
+          configured: usingEnvPasscode,
+          usingEnvPasscode,
+          storageMode,
+          configError: cleanGasErrorMessage(readErr),
+          envDiagnostics,
+        });
+        return;
+      }
+      throw readErr;
+    }
+
+    const configured = usingEnvPasscode || store.auth !== null;
 
     // 2. Public auth-status check (never returns counts)
     if (method === 'GET' && action === 'status') {
@@ -984,6 +1113,7 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
       const body = await readBodyObject(req);
       const resetTotal = body.resetTotal === true;
       visitDurationOverlay.clear();
+      visitCityOverlay.clear();
       if (gasCfg) {
         const resGas = await callGasWebApp(gasCfg, 'purgeVisits', { resetTotal });
         const nextTotal =

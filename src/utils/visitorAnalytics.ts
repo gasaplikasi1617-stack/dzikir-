@@ -1,4 +1,4 @@
-import { formatShortCityName, getStoredLocation } from './prayerAndHijri';
+import { formatShortCityName, getStoredLocation, subscribeLocationChange } from './prayerAndHijri';
 
 const VISITOR_ID_KEY = 'dz_anon_vid_v1';
 const SESSION_ID_KEY = 'dz_anon_sid_v1';
@@ -183,6 +183,7 @@ function detectReferrerHost(): string {
 function readSavedCityLabel(): string {
   try {
     const loc = getStoredLocation();
+    if (loc.isFallback) return '';
     return formatShortCityName(loc).trim().slice(0, 64);
   } catch {
     return '';
@@ -254,6 +255,7 @@ interface ActiveVisitTimer {
   visitId: string;
   sessionId: string;
   path: string;
+  city: string;
   activeMs: number;
   visibleSinceMs: number;
   lastSentSec: number;
@@ -304,6 +306,28 @@ function sendDurationPayload(
   } catch {
     // Silent telemetry
   }
+}
+
+function sendCityUpdatePayload(visitId: string, sessionId: string, city: string): void {
+  if (!city) return;
+  try {
+    void fetch('/api/owner-analytics?action=city', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ visitId, sessionId, city }),
+      keepalive: true,
+    });
+  } catch {
+    // Silent telemetry
+  }
+}
+
+function syncActiveVisitCityIfResolved(): void {
+  if (!activeVisit) return;
+  const resolved = readSavedCityLabel();
+  if (!resolved || resolved === activeVisit.city) return;
+  activeVisit.city = resolved;
+  sendCityUpdatePayload(activeVisit.visitId, activeVisit.sessionId, resolved);
 }
 
 function resumeVisibleTimerIfNeeded(): void {
@@ -429,6 +453,9 @@ export function setupVisitDurationListeners(): () => void {
   window.addEventListener('pointerdown', onResumeSignal, { passive: true });
   window.addEventListener('touchstart', onResumeSignal, { passive: true });
   window.addEventListener('pagehide', onPageHide);
+  const unsubLocation = subscribeLocationChange(() => {
+    syncActiveVisitCityIfResolved();
+  });
 
   return () => {
     window.clearInterval(heartbeatTimer);
@@ -439,6 +466,7 @@ export function setupVisitDurationListeners(): () => void {
     window.removeEventListener('pointerdown', onResumeSignal);
     window.removeEventListener('touchstart', onResumeSignal);
     window.removeEventListener('pagehide', onPageHide);
+    unsubLocation();
     flushActiveVisitDuration(1, true);
   };
 }
@@ -494,25 +522,51 @@ export async function trackPageVisit(rawPathname: string, isOwnerSignedIn = fals
     isNewVisitor,
   };
 
-  try {
-    const res = await fetch('/api/owner-analytics?action=hit', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      keepalive: true,
-    });
-    const json = (await res.json().catch(() => null)) as { ok?: boolean; id?: string } | null;
-    if (res.ok && json?.ok && typeof json.id === 'string') {
-      activeVisit = {
-        visitId: json.id,
-        sessionId,
-        path: cleanPath,
-        activeMs: 0,
-        visibleSinceMs: isVisitCurrentlyActive() ? Date.now() : 0,
-        lastSentSec: 0,
-      };
+  const sendHitAttempt = async (attemptPayload: VisitEventInput, allowRetry: boolean): Promise<void> => {
+    try {
+      const res = await fetch('/api/owner-analytics?action=hit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(attemptPayload),
+        keepalive: true,
+      });
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        id?: string;
+        city?: string;
+        skipped?: boolean;
+      } | null;
+      if (res.ok && json?.ok && typeof json.id === 'string') {
+        const latestCity = readSavedCityLabel() || json.city || attemptPayload.city || '';
+        activeVisit = {
+          visitId: json.id,
+          sessionId,
+          path: cleanPath,
+          city: latestCity,
+          activeMs: 0,
+          visibleSinceMs: isVisitCurrentlyActive() ? Date.now() : 0,
+          lastSentSec: 0,
+        };
+        if (latestCity && latestCity !== (json.city ?? attemptPayload.city ?? '')) {
+          sendCityUpdatePayload(json.id, sessionId, latestCity);
+        }
+        return;
+      }
+      if (allowRetry && res.status === 202 && json?.skipped) {
+        window.setTimeout(() => {
+          const refreshedCity = readSavedCityLabel() || attemptPayload.city;
+          void sendHitAttempt({ ...attemptPayload, city: refreshedCity }, false);
+        }, 1500);
+      }
+    } catch {
+      if (allowRetry && typeof navigator !== 'undefined' && navigator.onLine !== false) {
+        window.setTimeout(() => {
+          const refreshedCity = readSavedCityLabel() || attemptPayload.city;
+          void sendHitAttempt({ ...attemptPayload, city: refreshedCity }, false);
+        }, 1500);
+      }
     }
-  } catch {
-    // Silent background telemetry must never disrupt the user
-  }
+  };
+
+  await sendHitAttempt(payload, true);
 }

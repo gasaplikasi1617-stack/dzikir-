@@ -108,6 +108,72 @@ function formatDuration(totalSeconds: number): string {
   return remMin > 0 ? `${hrs}j ${remMin}m` : `${hrs} jam`;
 }
 
+const OWNER_ARCHIVE_KEY = 'dz_owner_events_archive_v1';
+const MAX_ARCHIVE_EVENTS = 5000;
+
+function readOwnerArchive(): VisitEventRow[] {
+  try {
+    const raw = localStorage.getItem(OWNER_ARCHIVE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is VisitEventRow => Boolean(item && typeof item.id === 'string'))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeOwnerArchive(rows: VisitEventRow[]): void {
+  try {
+    localStorage.setItem(OWNER_ARCHIVE_KEY, JSON.stringify(rows.slice(0, MAX_ARCHIVE_EVENTS)));
+  } catch {
+    try {
+      localStorage.setItem(OWNER_ARCHIVE_KEY, JSON.stringify(rows.slice(0, 2000)));
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+}
+
+function clearOwnerArchive(): void {
+  try {
+    localStorage.removeItem(OWNER_ARCHIVE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+function mergeEventsWithArchive(serverEvents: VisitEventRow[]): VisitEventRow[] {
+  const archived = readOwnerArchive();
+  const byId = new Map<string, VisitEventRow>();
+  for (const ev of archived) {
+    byId.set(ev.id, ev);
+  }
+  for (const ev of serverEvents) {
+    const prev = byId.get(ev.id);
+    if (prev) {
+      byId.set(ev.id, {
+        ...prev,
+        ...ev,
+        city: (ev.city || '').trim() || (prev.city || '').trim(),
+        durationSec: Math.max(
+          0,
+          Number(ev.durationSec ?? 0) || 0,
+          Number(prev.durationSec ?? 0) || 0
+        ),
+      });
+    } else {
+      byId.set(ev.id, ev);
+    }
+  }
+  const merged = Array.from(byId.values())
+    .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0))
+    .slice(0, MAX_ARCHIVE_EVENTS);
+  writeOwnerArchive(merged);
+  return merged;
+}
+
 function OwnerAnalyticsInner() {
   const {
     token,
@@ -144,6 +210,7 @@ function OwnerAnalyticsInner() {
   const [savingSettings, setSavingSettings] = useState(false);
   const [confirmPurge, setConfirmPurge] = useState(false);
   const [purging, setPurging] = useState(false);
+  const [showAllCities, setShowAllCities] = useState(false);
 
   // Optional Change Password panel
   const [showChangePw, setShowChangePw] = useState(false);
@@ -173,8 +240,11 @@ function OwnerAnalyticsInner() {
           events?: VisitEventRow[];
           excludeOwnerVisits?: boolean;
         };
-        setTotalServerHits(typeof data.totalHits === 'number' ? data.totalHits : 0);
-        setEvents(Array.isArray(data.events) ? data.events : []);
+        const incomingEvents = Array.isArray(data.events) ? data.events : [];
+        const mergedEvents = mergeEventsWithArchive(incomingEvents);
+        const serverTotal = typeof data.totalHits === 'number' ? data.totalHits : 0;
+        setTotalServerHits(Math.max(serverTotal, mergedEvents.length));
+        setEvents(mergedEvents);
         setNowDayStamp(getLocalDateKey(new Date()));
         if (typeof data.excludeOwnerVisits === 'boolean') {
           setExcludeOwnerVisits(data.excludeOwnerVisits);
@@ -403,15 +473,24 @@ function OwnerAnalyticsInner() {
       .map(([name, hits]) => ({ name, hits }))
       .sort((a, b) => b.hits - a.hits);
 
-    const cityMap = new Map<string, number>();
+    const cityMap = new Map<string, { hits: number; visitors: Set<string> }>();
     for (const ev of filteredEvents) {
       const c = ev.city.trim() || 'Tidak diketahui';
-      cityMap.set(c, (cityMap.get(c) ?? 0) + 1);
+      const cur = cityMap.get(c);
+      if (cur) {
+        cur.hits += 1;
+        cur.visitors.add(ev.visitorId);
+      } else {
+        cityMap.set(c, { hits: 1, visitors: new Set([ev.visitorId]) });
+      }
     }
-    const topCities = Array.from(cityMap.entries())
-      .map(([name, hits]) => ({ name, hits }))
-      .sort((a, b) => b.hits - a.hits)
-      .slice(0, 6);
+    const allCities = Array.from(cityMap.entries())
+      .map(([name, info]) => ({
+        name,
+        hits: info.hits,
+        uniqueVisitors: info.visitors.size,
+      }))
+      .sort((a, b) => b.hits - a.hits || b.uniqueVisitors - a.uniqueVisitors);
 
     const refMap = new Map<string, number>();
     for (const ev of filteredEvents) {
@@ -424,7 +503,7 @@ function OwnerAnalyticsInner() {
     const topReferrers = Array.from(refMap.entries())
       .map(([name, hits]) => ({ name, hits }))
       .sort((a, b) => b.hits - a.hits)
-      .slice(0, 5);
+      .slice(0, 6);
 
     return {
       todayHits: todayHits.length,
@@ -448,7 +527,7 @@ function OwnerAnalyticsInner() {
       peakHour,
       topPages,
       osList,
-      topCities,
+      allCities,
       topReferrers,
     };
   }, [events, filteredEvents, range, todayKey, yesterdayKey]);
@@ -543,6 +622,7 @@ function OwnerAnalyticsInner() {
         body: JSON.stringify({ resetTotal }),
       });
       if (!res.ok) throw new Error('Failed');
+      clearOwnerArchive();
       setConfirmPurge(false);
       await loadDashboard();
       showToast(
@@ -1037,38 +1117,62 @@ function OwnerAnalyticsInner() {
 
         <div className="rounded-2xl bg-white p-4 shadow-sm">
           <p className="text-sm font-extrabold" style={{ color: NAVY }}>
-            Kota &amp; Sumber Kunjungan
+            Kota Asal &amp; Sumber Kunjungan
           </p>
-          <div className="mt-2.5 grid grid-cols-2 gap-3">
+          <div className="mt-3 space-y-4">
             <div>
-              <p className="text-[11px] font-bold text-gray-500">Kota Teratas</p>
-              <div className="mt-1.5 space-y-1.5">
-                {analytics.topCities.length === 0 ? (
-                  <p className="text-xs text-gray-400">Belum ada data</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-bold text-gray-500">
+                  Kota Asal Pengunjung ({analytics.allCities.length})
+                </p>
+                <span className="text-[10px] font-semibold text-gray-400">Orang · Hit</span>
+              </div>
+              <div className="mt-1.5 divide-y divide-gray-100">
+                {analytics.allCities.length === 0 ? (
+                  <p className="py-1 text-xs text-gray-400">Belum ada data</p>
                 ) : (
-                  analytics.topCities.map((c) => (
-                    <div key={c.name} className="flex items-center justify-between gap-1 text-xs">
-                      <span className="truncate font-semibold text-gray-700">{c.name}</span>
+                  (showAllCities ? analytics.allCities : analytics.allCities.slice(0, 8)).map((c) => (
+                    <div
+                      key={c.name}
+                      className="flex items-center justify-between gap-2 py-1.5 text-xs"
+                    >
+                      <span className="truncate font-semibold text-gray-800">{c.name}</span>
                       <span className="shrink-0 font-bold tabular-nums text-gray-900">
-                        {c.hits}
+                        {c.uniqueVisitors} org <span className="text-gray-400">·</span>{' '}
+                        <span style={{ color: NAVY }}>{c.hits}</span>
                       </span>
                     </div>
                   ))
                 )}
               </div>
+              {analytics.allCities.length > 8 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllCities((prev) => !prev)}
+                  className="mt-2 min-h-[36px] w-full rounded-xl border border-gray-200 bg-gray-50 px-3 text-[11px] font-bold active:scale-[0.98]"
+                  style={{ color: NAVY }}
+                >
+                  {showAllCities
+                    ? 'Tampilkan 8 teratas'
+                    : `Lihat semua kota (${analytics.allCities.length})`}
+                </button>
+              )}
             </div>
 
-            <div>
+            <div className="border-t border-gray-100 pt-3">
               <p className="text-[11px] font-bold text-gray-500">Sumber Traffic</p>
-              <div className="mt-1.5 space-y-1.5">
+              <div className="mt-1.5 divide-y divide-gray-100">
                 {analytics.topReferrers.length === 0 ? (
-                  <p className="text-xs text-gray-400">Belum ada data</p>
+                  <p className="py-1 text-xs text-gray-400">Belum ada data</p>
                 ) : (
                   analytics.topReferrers.map((r) => (
-                    <div key={r.name} className="flex items-center justify-between gap-1 text-xs">
+                    <div
+                      key={r.name}
+                      className="flex items-center justify-between gap-2 py-1.5 text-xs"
+                    >
                       <span className="truncate font-semibold text-gray-700">{r.name}</span>
                       <span className="shrink-0 font-bold tabular-nums text-gray-900">
-                        {r.hits}
+                        {r.hits} hit
                       </span>
                     </div>
                   ))
