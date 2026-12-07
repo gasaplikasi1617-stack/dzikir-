@@ -260,6 +260,12 @@ interface ActiveVisitTimer {
 }
 
 let activeVisit: ActiveVisitTimer | null = null;
+let mediaPlaybackActive = false;
+
+function isVisitCurrentlyActive(): boolean {
+  if (mediaPlaybackActive) return true;
+  return typeof document === 'undefined' || document.visibilityState === 'visible';
+}
 
 function computeActiveSeconds(visit: ActiveVisitTimer): number {
   const now = Date.now();
@@ -302,7 +308,7 @@ function sendDurationPayload(
 
 function resumeVisibleTimerIfNeeded(): void {
   if (!activeVisit) return;
-  if (activeVisit.visibleSinceMs === 0 && document.visibilityState === 'visible') {
+  if (activeVisit.visibleSinceMs === 0 && isVisitCurrentlyActive()) {
     activeVisit.visibleSinceMs = Date.now();
   }
 }
@@ -316,10 +322,39 @@ function flushActiveVisitDuration(minDeltaSec = 1, useBeacon = false): void {
   sendDurationPayload(activeVisit.visitId, activeVisit.sessionId, sec, useBeacon);
 }
 
+export function setAnalyticsMediaActive(active: boolean): void {
+  const prev = mediaPlaybackActive;
+  mediaPlaybackActive = active;
+  if (!activeVisit) return;
+  const now = Date.now();
+
+  if (active) {
+    if (activeVisit.visibleSinceMs === 0) {
+      activeVisit.visibleSinceMs = now;
+    }
+    if (!prev) {
+      flushActiveVisitDuration(5, false);
+    }
+  } else {
+    if (
+      prev &&
+      activeVisit.visibleSinceMs > 0 &&
+      typeof document !== 'undefined' &&
+      document.visibilityState === 'hidden'
+    ) {
+      activeVisit.activeMs += Math.max(0, now - activeVisit.visibleSinceMs);
+      activeVisit.visibleSinceMs = 0;
+      flushActiveVisitDuration(1, true);
+    } else if (prev) {
+      flushActiveVisitDuration(1, false);
+    }
+  }
+}
+
 export function pulseActiveVisit(deltaMs = 0): void {
   if (!activeVisit) return;
   if (deltaMs > 0 && activeVisit.visibleSinceMs === 0) {
-    activeVisit.activeMs += Math.min(30_000, deltaMs);
+    activeVisit.activeMs += Math.max(0, deltaMs);
   } else {
     resumeVisibleTimerIfNeeded();
   }
@@ -341,15 +376,22 @@ export function setupVisitDurationListeners(): () => void {
     if (!activeVisit) return;
     const now = Date.now();
     if (document.visibilityState === 'hidden') {
-      if (activeVisit.visibleSinceMs > 0) {
-        activeVisit.activeMs += Math.max(0, now - activeVisit.visibleSinceMs);
-        activeVisit.visibleSinceMs = 0;
+      if (mediaPlaybackActive) {
+        // Layar redup/mati saat audio aktif: jangan hentikan timer, langsung sinkronkan durasi sementara
+        resumeVisibleTimerIfNeeded();
+        flushActiveVisitDuration(1, true);
+      } else {
+        if (activeVisit.visibleSinceMs > 0) {
+          activeVisit.activeMs += Math.max(0, now - activeVisit.visibleSinceMs);
+          activeVisit.visibleSinceMs = 0;
+        }
+        flushActiveVisitDuration(1, true);
       }
-      flushActiveVisitDuration(1, true);
     } else if (document.visibilityState === 'visible') {
       if (activeVisit.visibleSinceMs === 0) {
         activeVisit.visibleSinceMs = now;
       }
+      flushActiveVisitDuration(5, false);
     }
   };
 
@@ -358,7 +400,7 @@ export function setupVisitDurationListeners(): () => void {
     const now = Date.now();
     if (now - lastInteractionResumeMs < 2000) return;
     lastInteractionResumeMs = now;
-    if (document.visibilityState === 'visible' && activeVisit.visibleSinceMs === 0) {
+    if (isVisitCurrentlyActive() && activeVisit.visibleSinceMs === 0) {
       activeVisit.visibleSinceMs = now;
     }
   };
@@ -374,7 +416,7 @@ export function setupVisitDurationListeners(): () => void {
   };
 
   const heartbeatTimer = window.setInterval(() => {
-    if (document.visibilityState === 'visible') {
+    if (isVisitCurrentlyActive()) {
       resumeVisibleTimerIfNeeded();
       flushActiveVisitDuration(5, false);
     }
@@ -411,6 +453,7 @@ export async function trackPageVisit(rawPathname: string, isOwnerSignedIn = fals
 
   // Flush duration of the previous page before starting the next page
   flushActiveVisitDuration(1, false);
+  mediaPlaybackActive = false;
 
   const cleanPath = sanitizePath(rawPathname);
   if (cleanPath.startsWith('/owner') || cleanPath.startsWith('/analisa-pengunjung')) {
@@ -460,13 +503,12 @@ export async function trackPageVisit(rawPathname: string, isOwnerSignedIn = fals
     });
     const json = (await res.json().catch(() => null)) as { ok?: boolean; id?: string } | null;
     if (res.ok && json?.ok && typeof json.id === 'string') {
-      const visible = typeof document === 'undefined' || document.visibilityState === 'visible';
       activeVisit = {
         visitId: json.id,
         sessionId,
         path: cleanPath,
         activeMs: 0,
-        visibleSinceMs: visible ? Date.now() : 0,
+        visibleSinceMs: isVisitCurrentlyActive() ? Date.now() : 0,
         lastSentSec: 0,
       };
     }

@@ -22,7 +22,11 @@ import {
   subscribeYouTubeManifest,
 } from '../utils/misykatApi';
 import { toDateKey } from '../utils/prayerAndHijri';
-import { flushVisitDurationNow, pulseActiveVisit } from '../utils/visitorAnalytics';
+import {
+  flushVisitDurationNow,
+  pulseActiveVisit,
+  setAnalyticsMediaActive,
+} from '../utils/visitorAnalytics';
 
 const AUTOPLAY_PREF_KEY = 'dzikir_video_autonext';
 const LAST_VIDEO_KEY = (v: DzikirKind) => `dzikir_video_last:${v}`;
@@ -141,6 +145,10 @@ export function DzikirVideoPage({ variant }: { variant: DzikirKind }) {
 
   useEffect(() => {
     playingStateRef.current = playingState;
+    setAnalyticsMediaActive(playingState === true);
+    return () => {
+      setAnalyticsMediaActive(false);
+    };
   }, [playingState]);
 
   useEffect(() => {
@@ -202,7 +210,7 @@ export function DzikirVideoPage({ variant }: { variant: DzikirKind }) {
       writeStoredMs(totalMs);
 
       if (playingStateRef.current === true) {
-        pulseActiveVisit(document.visibilityState === 'hidden' ? 5000 : 0);
+        pulseActiveVisit(0);
       }
 
       if (!reported && totalMs >= MIN_WATCH_MS) {

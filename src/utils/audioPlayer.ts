@@ -34,6 +34,7 @@ let state: AudioPlayerState = {
 };
 
 const listeners = new Set<() => void>();
+const tickListeners = new Set<() => void>();
 let queue: InternalItem[] = [];
 let queueIndex = 0;
 let playToken = 0;
@@ -68,6 +69,13 @@ export function subscribeAudioState(fn: () => void): () => void {
   listeners.add(fn);
   return () => {
     listeners.delete(fn);
+  };
+}
+
+export function subscribeAudioTick(fn: () => void): () => void {
+  tickListeners.add(fn);
+  return () => {
+    tickListeners.delete(fn);
   };
 }
 
@@ -197,7 +205,14 @@ if (typeof audioEl.addEventListener === 'function') {
     setState({ playing: true, loading: false });
   });
 
+  audioEl.addEventListener('timeupdate', () => {
+    tickListeners.forEach((fn) => fn());
+  });
+
   audioEl.addEventListener('pause', () => {
+    if (audioEl.ended && state.autoplay && queueIndex < queue.length - 1) {
+      return;
+    }
     setState({ playing: false, loading: false });
   });
 

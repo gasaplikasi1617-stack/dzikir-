@@ -44,7 +44,11 @@ import {
 } from '../utils/quranApi';
 import { reportDzikirCompletion } from '../utils/misykatApi';
 import { toDateKey } from '../utils/prayerAndHijri';
-import { flushVisitDurationNow, pulseActiveVisit } from '../utils/visitorAnalytics';
+import {
+  flushVisitDurationNow,
+  pulseActiveVisit,
+  setAnalyticsMediaActive,
+} from '../utils/visitorAnalytics';
 import {
   getBookmarks,
   getLastRead,
@@ -194,6 +198,15 @@ export function QuranReaderPage() {
   const surahEndSentinelRef = useRef<HTMLDivElement | null>(null);
   const isAudioPlayingRef = useRef(false);
   isAudioPlayingRef.current = followPlaying || hafalanPlaying;
+  const syncActiveAudioProgressRef = useRef<() => void>(() => {});
+  const lastAudioSyncTickRef = useRef(0);
+
+  useEffect(() => {
+    setAnalyticsMediaActive(followPlaying || hafalanPlaying);
+    return () => {
+      setAnalyticsMediaActive(false);
+    };
+  }, [followPlaying, hafalanPlaying]);
 
   useEffect(() => {
     return subscribeQuranState(() => {
@@ -351,12 +364,13 @@ export function QuranReaderPage() {
       const totalMs = accumulatedMs + liveMs;
       writeStoredMs(totalMs);
       if (isAudioPlayingRef.current) {
-        pulseActiveVisit(document.visibilityState === 'hidden' ? 5000 : 0);
+        pulseActiveVisit(0);
       }
       if (!reported && totalMs >= MIN_READ_MS) {
         triggerCompleted();
       }
     };
+    syncActiveAudioProgressRef.current = checkAndReport;
 
     const handleVisibility = () => {
       if (document.visibilityState === 'visible' || isAudioPlayingRef.current) {
@@ -400,6 +414,7 @@ export function QuranReaderPage() {
     }
 
     return () => {
+      syncActiveAudioProgressRef.current = () => {};
       window.clearInterval(intervalId);
       endObserver?.disconnect();
       document.removeEventListener('visibilitychange', handleVisibility);
@@ -739,13 +754,30 @@ export function QuranReaderPage() {
       <audio
         ref={followAudioRef}
         preload="none"
-        onTimeUpdate={handleFollowTimeUpdate}
+        onPlay={() => setFollowPlaying(true)}
+        onPause={(e) => {
+          if (!e.currentTarget.ended) {
+            setFollowPlaying(false);
+            syncActiveAudioProgressRef.current();
+            flushVisitDurationNow();
+          }
+        }}
+        onTimeUpdate={() => {
+          handleFollowTimeUpdate();
+          const now = Date.now();
+          if (now - lastAudioSyncTickRef.current >= 4000) {
+            lastAudioSyncTickRef.current = now;
+            syncActiveAudioProgressRef.current();
+          }
+        }}
         onSeeking={handleFollowTimeUpdate}
         onLoadedMetadata={(e) => {
           const d = e.currentTarget.duration;
           if (Number.isFinite(d) && d > 0) setFollowDurationMs(d * 1000);
         }}
         onEnded={() => {
+          syncActiveAudioProgressRef.current();
+          flushVisitDurationNow();
           setFollowPlaying(false);
           setActiveFollowWordPos(null);
         }}
@@ -759,7 +791,26 @@ export function QuranReaderPage() {
       <audio
         ref={hafalanAudioRef}
         preload="none"
-        onEnded={handleHafalanEnded}
+        onPlay={() => setHafalanPlaying(true)}
+        onPause={(e) => {
+          if (!e.currentTarget.ended) {
+            setHafalanPlaying(false);
+            syncActiveAudioProgressRef.current();
+            flushVisitDurationNow();
+          }
+        }}
+        onTimeUpdate={() => {
+          const now = Date.now();
+          if (now - lastAudioSyncTickRef.current >= 4000) {
+            lastAudioSyncTickRef.current = now;
+            syncActiveAudioProgressRef.current();
+          }
+        }}
+        onEnded={() => {
+          syncActiveAudioProgressRef.current();
+          flushVisitDurationNow();
+          handleHafalanEnded();
+        }}
         onError={() => {
           setHafalanPlaying(false);
           setHafalanLoading(false);

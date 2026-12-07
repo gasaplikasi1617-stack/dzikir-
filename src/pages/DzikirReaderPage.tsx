@@ -71,6 +71,7 @@ import {
   setRepeatEndCallback,
   stopAudio,
   subscribeAudioState,
+  subscribeAudioTick,
   uncacheAudioUrls,
   unlockWebAudio,
   type QueueTrack,
@@ -95,7 +96,11 @@ import {
 import { toDateKey } from '../utils/prayerAndHijri';
 import { shareAchievement } from '../utils/shareCard';
 import { useSheetDrag } from '../utils/sheetDrag';
-import { flushVisitDurationNow, pulseActiveVisit } from '../utils/visitorAnalytics';
+import {
+  flushVisitDurationNow,
+  pulseActiveVisit,
+  setAnalyticsMediaActive,
+} from '../utils/visitorAnalytics';
 
 const FONT_STORAGE_KEY = 'dzikir_font';
 const FONT_SIZE_KEY = 'dzikir_font_size';
@@ -335,7 +340,10 @@ export function DzikirReaderPage({
     let last = Date.now();
     const tickDelta = () => {
       const now = Date.now();
-      const delta = Math.min(Math.max(0, now - last), 5000);
+      const rawDelta = Math.max(0, now - last);
+      const delta = isAudioPlayingRef.current
+        ? Math.min(rawDelta, 3_600_000)
+        : Math.min(rawDelta, 5000);
       last = now;
       if (delta > 0 && (document.visibilityState === 'visible' || isAudioPlayingRef.current)) {
         setTimerState((prev) => (prev.endAt ? prev : { ...prev, netMs: prev.netMs + delta }));
@@ -344,16 +352,24 @@ export function DzikirReaderPage({
     };
     const onRecover = () => {
       if (document.visibilityState === 'visible' || isAudioPlayingRef.current) {
-        last = Date.now();
-        setTickClock(last);
+        tickDelta();
       }
     };
     const interval = window.setInterval(tickDelta, 1000);
+    let lastAudioTickAt = 0;
+    const unsubAudioTick = subscribeAudioTick(() => {
+      const now = Date.now();
+      if (now - lastAudioTickAt >= 1000) {
+        lastAudioTickAt = now;
+        tickDelta();
+      }
+    });
     document.addEventListener('visibilitychange', onRecover);
     window.addEventListener('focus', onRecover);
     window.addEventListener('pageshow', onRecover);
     return () => {
       window.clearInterval(interval);
+      unsubAudioTick();
       document.removeEventListener('visibilitychange', onRecover);
       window.removeEventListener('focus', onRecover);
       window.removeEventListener('pageshow', onRecover);
@@ -444,7 +460,7 @@ export function DzikirReaderPage({
       writeStoredMs(totalMs);
 
       if (isAudioPlayingRef.current) {
-        pulseActiveVisit(document.visibilityState === 'hidden' ? 5000 : 0);
+        pulseActiveVisit(0);
       }
 
       const ctx = latestCompletionContextRef.current;
@@ -479,6 +495,14 @@ export function DzikirReaderPage({
 
     checkAndReport(false);
     const intervalId = window.setInterval(() => checkAndReport(false), 5000);
+    let lastAudioSyncMs = 0;
+    const unsubAudioTick = subscribeAudioTick(() => {
+      const now = Date.now();
+      if (now - lastAudioSyncMs >= 4000) {
+        lastAudioSyncMs = now;
+        checkAndReport(false);
+      }
+    });
     document.addEventListener('visibilitychange', handleVisibility);
     window.addEventListener('focus', handleInteraction);
     window.addEventListener('pageshow', handleInteraction);
@@ -488,6 +512,7 @@ export function DzikirReaderPage({
 
     return () => {
       window.clearInterval(intervalId);
+      unsubAudioTick();
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('focus', handleInteraction);
       window.removeEventListener('pageshow', handleInteraction);
@@ -887,6 +912,13 @@ export function DzikirReaderPage({
   const isPlaying = readerPlayingRef.current && audioState.playing;
   const isLoading = readerPlayingRef.current && audioState.loading;
   isAudioPlayingRef.current = isPlaying || Boolean(videoModalId);
+
+  useEffect(() => {
+    setAnalyticsMediaActive(isPlaying || Boolean(videoModalId));
+    return () => {
+      setAnalyticsMediaActive(false);
+    };
+  }, [isPlaying, videoModalId]);
 
   // Segment-based automatic counting for multi-repeat MP3 files
   useEffect(() => {
