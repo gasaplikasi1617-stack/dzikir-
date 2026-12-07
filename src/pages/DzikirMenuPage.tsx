@@ -93,7 +93,7 @@ export function DzikirMenuPage() {
       gradient: 'linear-gradient(135deg, #1D4ED8, #1E3A8A)',
     },
     {
-      title: 'Kalender & Puasa Sunnah',
+      title: 'Kalender Puasa',
       desc: 'Jadwal Senin-Kamis, Ayyamul Bidh, Arafah, Asyura, Syawal & niat',
       icon: 'ri-calendar-2-line',
       to: '/kalender',

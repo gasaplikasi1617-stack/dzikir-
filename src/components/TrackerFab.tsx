@@ -17,7 +17,7 @@ import {
 
 const QUICK_MENU_ITEMS = [
   { id: 'alquran', label: 'Baca Al-Qur’an', to: '/alquran', Icon: IconQuran },
-  { id: 'kalender', label: 'Kalender & Puasa Sunnah', to: '/kalender', Icon: IconCalendar },
+  { id: 'kalender', label: 'Kalender Puasa', to: '/kalender', Icon: IconCalendar },
   { id: 'jadwal-sholat', label: 'Jadwal Sholat & Adzan', to: '/jadwal-sholat', Icon: IconShalat },
   { id: 'kiblat', label: 'Arah Kiblat', to: '/kiblat', Icon: IconKiblat },
   { id: 'masjid', label: 'Masjid Terdekat', to: '/masjid-terdekat', Icon: IconMasjid },

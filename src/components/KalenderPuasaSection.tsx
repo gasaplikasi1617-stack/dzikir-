@@ -320,7 +320,7 @@ export function KalenderPuasaSection({
           <Calendar size={19} strokeWidth={1.75} className="shrink-0" style={{ color: NAVY }} />
           <div className="min-w-0 flex-1">
             <p className="truncate text-base font-extrabold leading-tight" style={{ color: NAVY }}>
-              Kalender Dzikir &amp; Puasa
+              Kalender Puasa
             </p>
             <p className="truncate text-[11px] font-semibold text-gray-500">{calData.hijriSpan}</p>
           </div>

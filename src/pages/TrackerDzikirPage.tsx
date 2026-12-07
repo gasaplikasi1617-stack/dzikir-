@@ -178,8 +178,8 @@ const COACH_STEPS: CoachStep[] = [
   },
   {
     target: '[data-coach="dz-tabs"]',
-    title: 'Kalender Dzikir',
-    text: 'Tab Kalender menampilkan streak, heatmap, dan riwayat hari lengkap/sebagian setiap bulan.',
+    title: 'Kalender Puasa',
+    text: 'Tab Kalender Puasa menampilkan jadwal puasa sunnah, streak, dan riwayat dzikir setiap bulan.',
   },
 ];
 
@@ -477,7 +477,7 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
           <SegmentedTabs
             tabs={[
               { title: 'Harian', icon: 'ri-sun-line' },
-              { title: 'Kalender', icon: 'ri-calendar-2-line' },
+              { title: 'Kalender Puasa', icon: 'ri-calendar-2-line' },
             ]}
             active={tab}
             onChange={handleTabChange}

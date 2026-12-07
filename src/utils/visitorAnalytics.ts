@@ -200,7 +200,7 @@ export function resolvePageLabel(pathname: string): string {
   if (clean === '/' || clean === '/tracker/dzikir' || clean === '/app/tracker/dzikir') {
     return 'Beranda Tracker';
   }
-  if (clean === '/kalender') return 'Kalender & Puasa';
+  if (clean === '/kalender') return 'Kalender Puasa';
   if (clean === '/dzikir') return 'Menu Utama';
   if (clean === '/dzikir/pagi') return 'Dzikir Pagi';
   if (clean === '/dzikir/petang') return 'Dzikir Petang';
