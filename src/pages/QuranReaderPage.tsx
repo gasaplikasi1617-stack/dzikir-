@@ -300,13 +300,11 @@ export function QuranReaderPage() {
     };
   }, [stopFollowAudio, stopHafalanAudio]);
 
-  // Track active visible/audio reading time (akumulasi harian min. 2 menit / 120 detik atau baca sampai akhir) -> lapor komunitas
+  // Track active visible/audio reading time (akumulasi harian min. 2 menit / 120 detik) -> lapor komunitas
   useEffect(() => {
     const MIN_READ_MS = 120_000;
-    const MIN_END_SURAH_MS = 12_000;
     const todayKey = toDateKey(new Date());
     const storageKey = `quran_active_read_ms:${todayKey}`;
-    const viewStartedAtMs = Date.now();
 
     const readStoredMs = (): number => {
       try {
@@ -392,10 +390,8 @@ export function QuranReaderPage() {
       endObserver = new IntersectionObserver(
         (entries) => {
           if (entries.some((e) => e.isIntersecting)) {
-            if (Date.now() - viewStartedAtMs >= MIN_END_SURAH_MS) {
-              checkAndReport();
-              triggerCompleted();
-            }
+            checkAndReport();
+            flushVisitDurationNow();
           }
         },
         { threshold: 0.1 }
