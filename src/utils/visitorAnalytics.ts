@@ -268,18 +268,25 @@ function computeActiveSeconds(visit: ActiveVisitTimer): number {
   return Math.min(86400, Math.round((visit.activeMs + running) / 1000));
 }
 
-function sendDurationPayload(visitId: string, sessionId: string, durationSec: number): void {
+function sendDurationPayload(
+  visitId: string,
+  sessionId: string,
+  durationSec: number,
+  useBeacon = false
+): void {
   const url = '/api/owner-analytics?action=duration';
   const body = JSON.stringify({ visitId, sessionId, durationSec });
-  try {
-    if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
-      const blob = new Blob([body], { type: 'application/json' });
-      if (navigator.sendBeacon(url, blob)) {
-        return;
+  if (useBeacon) {
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+        const blob = new Blob([body], { type: 'application/json' });
+        if (navigator.sendBeacon(url, blob)) {
+          return;
+        }
       }
+    } catch {
+      // Fallback to fetch below
     }
-  } catch {
-    // Fallback to fetch below
   }
   try {
     void fetch(url, {
@@ -293,18 +300,42 @@ function sendDurationPayload(visitId: string, sessionId: string, durationSec: nu
   }
 }
 
-function flushActiveVisitDuration(minDeltaSec = 1): void {
+function resumeVisibleTimerIfNeeded(): void {
   if (!activeVisit) return;
+  if (activeVisit.visibleSinceMs === 0 && document.visibilityState === 'visible') {
+    activeVisit.visibleSinceMs = Date.now();
+  }
+}
+
+function flushActiveVisitDuration(minDeltaSec = 1, useBeacon = false): void {
+  if (!activeVisit) return;
+  resumeVisibleTimerIfNeeded();
   const sec = computeActiveSeconds(activeVisit);
   if (sec < 1 || sec - activeVisit.lastSentSec < minDeltaSec) return;
   activeVisit.lastSentSec = sec;
-  sendDurationPayload(activeVisit.visitId, activeVisit.sessionId, sec);
+  sendDurationPayload(activeVisit.visitId, activeVisit.sessionId, sec, useBeacon);
+}
+
+export function pulseActiveVisit(deltaMs = 0): void {
+  if (!activeVisit) return;
+  if (deltaMs > 0 && activeVisit.visibleSinceMs === 0) {
+    activeVisit.activeMs += Math.min(30_000, deltaMs);
+  } else {
+    resumeVisibleTimerIfNeeded();
+  }
+  flushActiveVisitDuration(5, false);
+}
+
+export function flushVisitDurationNow(): void {
+  flushActiveVisitDuration(1, false);
 }
 
 export function setupVisitDurationListeners(): () => void {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
     return () => {};
   }
+
+  let lastInteractionResumeMs = 0;
 
   const onVisibilityChange = () => {
     if (!activeVisit) return;
@@ -314,11 +345,21 @@ export function setupVisitDurationListeners(): () => void {
         activeVisit.activeMs += Math.max(0, now - activeVisit.visibleSinceMs);
         activeVisit.visibleSinceMs = 0;
       }
-      flushActiveVisitDuration(1);
+      flushActiveVisitDuration(1, true);
     } else if (document.visibilityState === 'visible') {
       if (activeVisit.visibleSinceMs === 0) {
         activeVisit.visibleSinceMs = now;
       }
+    }
+  };
+
+  const onResumeSignal = () => {
+    if (!activeVisit) return;
+    const now = Date.now();
+    if (now - lastInteractionResumeMs < 2000) return;
+    lastInteractionResumeMs = now;
+    if (document.visibilityState === 'visible' && activeVisit.visibleSinceMs === 0) {
+      activeVisit.visibleSinceMs = now;
     }
   };
 
@@ -329,23 +370,34 @@ export function setupVisitDurationListeners(): () => void {
       activeVisit.activeMs += Math.max(0, now - activeVisit.visibleSinceMs);
       activeVisit.visibleSinceMs = 0;
     }
-    flushActiveVisitDuration(1);
+    flushActiveVisitDuration(1, true);
   };
 
   const heartbeatTimer = window.setInterval(() => {
     if (document.visibilityState === 'visible') {
-      flushActiveVisitDuration(5);
+      resumeVisibleTimerIfNeeded();
+      flushActiveVisitDuration(5, false);
     }
-  }, 15_000);
+  }, 10_000);
 
   document.addEventListener('visibilitychange', onVisibilityChange);
+  window.addEventListener('focus', onResumeSignal);
+  window.addEventListener('pageshow', onResumeSignal);
+  window.addEventListener('scroll', onResumeSignal, { passive: true });
+  window.addEventListener('pointerdown', onResumeSignal, { passive: true });
+  window.addEventListener('touchstart', onResumeSignal, { passive: true });
   window.addEventListener('pagehide', onPageHide);
 
   return () => {
     window.clearInterval(heartbeatTimer);
     document.removeEventListener('visibilitychange', onVisibilityChange);
+    window.removeEventListener('focus', onResumeSignal);
+    window.removeEventListener('pageshow', onResumeSignal);
+    window.removeEventListener('scroll', onResumeSignal);
+    window.removeEventListener('pointerdown', onResumeSignal);
+    window.removeEventListener('touchstart', onResumeSignal);
     window.removeEventListener('pagehide', onPageHide);
-    flushActiveVisitDuration(1);
+    flushActiveVisitDuration(1, true);
   };
 }
 
@@ -358,7 +410,7 @@ export async function trackPageVisit(rawPathname: string, isOwnerSignedIn = fals
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
 
   // Flush duration of the previous page before starting the next page
-  flushActiveVisitDuration(1);
+  flushActiveVisitDuration(1, false);
 
   const cleanPath = sanitizePath(rawPathname);
   if (cleanPath.startsWith('/owner') || cleanPath.startsWith('/analisa-pengunjung')) {

@@ -44,6 +44,7 @@ import {
 } from '../utils/quranApi';
 import { reportDzikirCompletion } from '../utils/misykatApi';
 import { toDateKey } from '../utils/prayerAndHijri';
+import { flushVisitDurationNow, pulseActiveVisit } from '../utils/visitorAnalytics';
 import {
   getBookmarks,
   getLastRead,
@@ -190,6 +191,9 @@ export function QuranReaderPage() {
   const [hafalanAutoAdvance, setHafalanAutoAdvance] = useState<boolean>(false);
 
   const ayatRefs = useRef<Record<string, HTMLElement | null>>({});
+  const surahEndSentinelRef = useRef<HTMLDivElement | null>(null);
+  const isAudioPlayingRef = useRef(false);
+  isAudioPlayingRef.current = followPlaying || hafalanPlaying;
 
   useEffect(() => {
     return subscribeQuranState(() => {
@@ -296,24 +300,68 @@ export function QuranReaderPage() {
     };
   }, [stopFollowAudio, stopHafalanAudio]);
 
-  // Track active visible reading time (min. 2 menit / 120 detik) -> lapor komunitas
+  // Track active visible/audio reading time (akumulasi harian min. 2 menit / 120 detik atau baca sampai akhir) -> lapor komunitas
   useEffect(() => {
     const MIN_READ_MS = 120_000;
-    let accumulatedMs = 0;
-    let visibleSince: number | null = document.visibilityState === 'visible' ? Date.now() : null;
+    const MIN_END_SURAH_MS = 12_000;
+    const todayKey = toDateKey(new Date());
+    const storageKey = `quran_active_read_ms:${todayKey}`;
+    const viewStartedAtMs = Date.now();
+
+    const readStoredMs = (): number => {
+      try {
+        const val = Number(localStorage.getItem(storageKey) ?? 0);
+        return Number.isFinite(val) && val > 0 ? val : 0;
+      } catch {
+        return 0;
+      }
+    };
+
+    const writeStoredMs = (ms: number) => {
+      try {
+        localStorage.setItem(storageKey, String(Math.round(ms)));
+      } catch {
+        // ignore storage errors
+      }
+    };
+
+    let accumulatedMs = readStoredMs();
+    let visibleSince: number | null =
+      document.visibilityState === 'visible' || isAudioPlayingRef.current ? Date.now() : null;
     let reported = false;
+    let lastInteractionAtMs = 0;
+
+    const triggerCompleted = () => {
+      if (reported) return;
+      reported = true;
+      void reportDzikirCompletion('quran', todayKey);
+      flushVisitDurationNow();
+    };
+
+    const resumeIfActive = () => {
+      if (
+        visibleSince === null &&
+        (document.visibilityState === 'visible' || isAudioPlayingRef.current)
+      ) {
+        visibleSince = Date.now();
+      }
+    };
 
     const checkAndReport = () => {
-      if (reported) return;
+      resumeIfActive();
       const liveMs = visibleSince !== null ? Date.now() - visibleSince : 0;
-      if (accumulatedMs + liveMs >= MIN_READ_MS) {
-        reported = true;
-        void reportDzikirCompletion('quran', toDateKey(new Date()));
+      const totalMs = accumulatedMs + liveMs;
+      writeStoredMs(totalMs);
+      if (isAudioPlayingRef.current) {
+        pulseActiveVisit(document.visibilityState === 'hidden' ? 5000 : 0);
+      }
+      if (!reported && totalMs >= MIN_READ_MS) {
+        triggerCompleted();
       }
     };
 
     const handleVisibility = () => {
-      if (document.visibilityState === 'visible') {
+      if (document.visibilityState === 'visible' || isAudioPlayingRef.current) {
         if (visibleSince === null) visibleSince = Date.now();
       } else if (visibleSince !== null) {
         accumulatedMs += Date.now() - visibleSince;
@@ -322,19 +370,56 @@ export function QuranReaderPage() {
       checkAndReport();
     };
 
+    const handleInteraction = () => {
+      const now = Date.now();
+      if (now - lastInteractionAtMs < 2000) return;
+      lastInteractionAtMs = now;
+      resumeIfActive();
+    };
+
+    checkAndReport();
     const intervalId = window.setInterval(checkAndReport, 5000);
     document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('focus', handleInteraction);
+    window.addEventListener('pageshow', handleInteraction);
+    window.addEventListener('scroll', handleInteraction, { passive: true });
+    window.addEventListener('pointerdown', handleInteraction, { passive: true });
+    window.addEventListener('touchstart', handleInteraction, { passive: true });
+
+    let endObserver: IntersectionObserver | null = null;
+    const endEl = surahEndSentinelRef.current;
+    if (endEl && typeof IntersectionObserver === 'function') {
+      endObserver = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) {
+            if (Date.now() - viewStartedAtMs >= MIN_END_SURAH_MS) {
+              checkAndReport();
+              triggerCompleted();
+            }
+          }
+        },
+        { threshold: 0.1 }
+      );
+      endObserver.observe(endEl);
+    }
 
     return () => {
       window.clearInterval(intervalId);
+      endObserver?.disconnect();
       document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('focus', handleInteraction);
+      window.removeEventListener('pageshow', handleInteraction);
+      window.removeEventListener('scroll', handleInteraction);
+      window.removeEventListener('pointerdown', handleInteraction);
+      window.removeEventListener('touchstart', handleInteraction);
       if (visibleSince !== null) {
         accumulatedMs += Date.now() - visibleSince;
         visibleSince = null;
       }
       checkAndReport();
+      flushVisitDurationNow();
     };
-  }, []);
+  }, [surah?.nomor, mushafPageNum, loading]);
 
   // Scroll to ?ayat=... once loaded
   useEffect(() => {
@@ -1254,6 +1339,8 @@ export function QuranReaderPage() {
                 </button>
               </div>
             )}
+
+            <div ref={surahEndSentinelRef} className="h-2 w-full" aria-hidden="true" />
           </>
         )}
       </div>

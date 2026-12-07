@@ -497,7 +497,7 @@ function computeCommunityStats(
         activePagiSet.add(visitorId);
       } else if (DZIKIR_PETANG_PATHS.has(latestEv.path) && !explicitPetangDoneSet.has(visitorId)) {
         activePetangSet.add(visitorId);
-      } else if (isQuranReaderPath(latestEv.path) && !quranDoneSet.has(visitorId)) {
+      } else if (isQuranReaderPath(latestEv.path)) {
         activeQuranSet.add(visitorId);
       }
     }

@@ -18,8 +18,11 @@ import { getDzikirItems, subscribeDzikirTargets } from '../utils/dzikirTargets';
 import {
   getYouTubeId,
   refreshYouTubeManifest,
+  reportDzikirCompletion,
   subscribeYouTubeManifest,
 } from '../utils/misykatApi';
+import { toDateKey } from '../utils/prayerAndHijri';
+import { flushVisitDurationNow, pulseActiveVisit } from '../utils/visitorAnalytics';
 
 const AUTOPLAY_PREF_KEY = 'dzikir_video_autonext';
 const LAST_VIDEO_KEY = (v: DzikirKind) => `dzikir_video_last:${v}`;
@@ -128,6 +131,7 @@ export function DzikirVideoPage({ variant }: { variant: DzikirKind }) {
 
   const autoNextRef = useRef(autoNext);
   const curSlideRef = useRef(currentSlide);
+  const playingStateRef = useRef(playingState);
   const completedSlideRef = useRef(-1);
   const prevYtTimeRef = useRef(0);
 
@@ -136,10 +140,125 @@ export function DzikirVideoPage({ variant }: { variant: DzikirKind }) {
   }, [autoNext]);
 
   useEffect(() => {
+    playingStateRef.current = playingState;
+  }, [playingState]);
+
+  useEffect(() => {
     curSlideRef.current = currentSlide;
     completedSlideRef.current = -1;
     prevYtTimeRef.current = 0;
   }, [currentSlide]);
+
+  useEffect(() => {
+    const MIN_WATCH_MS = 60_000;
+    const MIN_END_SLIDE_MS = 12_000;
+    const todayKey = toDateKey(new Date());
+    const storageKey = `dzikir_active_read_ms:${variant}:${todayKey}`;
+    const viewStartedAtMs = Date.now();
+
+    const readStoredMs = (): number => {
+      try {
+        const val = Number(localStorage.getItem(storageKey) ?? 0);
+        return Number.isFinite(val) && val > 0 ? val : 0;
+      } catch {
+        return 0;
+      }
+    };
+
+    const writeStoredMs = (ms: number) => {
+      try {
+        localStorage.setItem(storageKey, String(Math.round(ms)));
+      } catch {
+        // ignore storage errors
+      }
+    };
+
+    let accumulatedMs = readStoredMs();
+    let visibleSince: number | null =
+      document.visibilityState === 'visible' || playingStateRef.current === true
+        ? Date.now()
+        : null;
+    let reported = false;
+    let lastInteractionAtMs = 0;
+
+    const triggerCompleted = () => {
+      if (reported) return;
+      reported = true;
+      void reportDzikirCompletion(variant, todayKey);
+      flushVisitDurationNow();
+    };
+
+    const resumeIfActive = () => {
+      if (
+        visibleSince === null &&
+        (document.visibilityState === 'visible' || playingStateRef.current === true)
+      ) {
+        visibleSince = Date.now();
+      }
+    };
+
+    const checkAndReport = () => {
+      resumeIfActive();
+      const liveMs = visibleSince !== null ? Date.now() - visibleSince : 0;
+      const totalMs = accumulatedMs + liveMs;
+      writeStoredMs(totalMs);
+
+      if (playingStateRef.current === true) {
+        pulseActiveVisit(document.visibilityState === 'hidden' ? 5000 : 0);
+      }
+
+      const reachedEndSlide =
+        totalEpisodes > 0 &&
+        curSlideRef.current >= totalEpisodes &&
+        Date.now() - viewStartedAtMs >= MIN_END_SLIDE_MS;
+
+      if (!reported && (totalMs >= MIN_WATCH_MS || reachedEndSlide)) {
+        triggerCompleted();
+      }
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible' || playingStateRef.current === true) {
+        if (visibleSince === null) visibleSince = Date.now();
+      } else if (visibleSince !== null) {
+        accumulatedMs += Date.now() - visibleSince;
+        visibleSince = null;
+      }
+      checkAndReport();
+    };
+
+    const handleInteraction = () => {
+      const now = Date.now();
+      if (now - lastInteractionAtMs < 2000) return;
+      lastInteractionAtMs = now;
+      resumeIfActive();
+    };
+
+    checkAndReport();
+    const intervalId = window.setInterval(checkAndReport, 5000);
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('focus', handleInteraction);
+    window.addEventListener('pageshow', handleInteraction);
+    window.addEventListener('scroll', handleInteraction, { passive: true });
+    window.addEventListener('pointerdown', handleInteraction, { passive: true });
+    window.addEventListener('touchstart', handleInteraction, { passive: true });
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('focus', handleInteraction);
+      window.removeEventListener('pageshow', handleInteraction);
+      window.removeEventListener('scroll', handleInteraction);
+      window.removeEventListener('pointerdown', handleInteraction);
+      window.removeEventListener('touchstart', handleInteraction);
+      if (visibleSince !== null) {
+        accumulatedMs += Date.now() - visibleSince;
+        visibleSince = null;
+      }
+      checkAndReport();
+      flushVisitDurationNow();
+    };
+  }, [variant, totalEpisodes]);
 
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
@@ -160,8 +279,13 @@ export function DzikirVideoPage({ variant }: { variant: DzikirKind }) {
           ? (data.info as number)
           : infoObj?.playerState;
 
-      if (playerState === 1) setPlayingState(true);
-      else if (playerState === 2) setPlayingState(false);
+      if (playerState === 1) {
+        playingStateRef.current = true;
+        setPlayingState(true);
+      } else if (playerState === 2) {
+        playingStateRef.current = false;
+        setPlayingState(false);
+      }
 
       const curTime = infoObj?.currentTime;
       const looped =
