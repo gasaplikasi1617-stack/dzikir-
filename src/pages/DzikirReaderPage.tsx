@@ -76,6 +76,8 @@ import {
   type QueueTrack,
 } from '../utils/audioPlayer';
 import {
+  MIN_DZIKIR_COMMUNITY_READ_MS,
+  getDzikirActiveReadMs,
   getDzikirChallenge,
   getDzikirDailyLog,
   getDzikirProgressRatio,
@@ -368,11 +370,14 @@ export function DzikirReaderPage({
       });
     }
     setTimerState((prev) => ({ ...prev, endAt }));
-    void reportDzikirCompletion(kind, toDateKey(new Date()));
+    const todayKey = toDateKey(new Date());
+    if (getDzikirActiveReadMs(kind, todayKey) >= MIN_DZIKIR_COMMUNITY_READ_MS) {
+      void reportDzikirCompletion(kind, todayKey);
+    }
     flushVisitDurationNow();
   }, [isAllDone, timerState, kind]);
 
-  // Keep reading/audio duration synced with analytics & report completion across counterless/listen/end-item flows
+  // Keep reading/audio duration synced with analytics & require >= 2 minutes active reading for community participation
   const latestCompletionContextRef = useRef({
     index,
     isAllDone,
@@ -389,11 +394,9 @@ export function DzikirReaderPage({
   };
 
   useEffect(() => {
-    const MIN_READ_MS = 60_000;
-    const MIN_END_ITEM_MS = 12_000;
+    const MIN_READ_MS = MIN_DZIKIR_COMMUNITY_READ_MS;
     const todayKey = toDateKey(new Date());
     const storageKey = `dzikir_active_read_ms:${kind}:${todayKey}`;
-    const viewStartedAtMs = Date.now();
 
     const readStoredMs = (): number => {
       try {
@@ -445,15 +448,13 @@ export function DzikirReaderPage({
       }
 
       const ctx = latestCompletionContextRef.current;
-      const atLastItemAfterMin =
-        ctx.index >= ctx.itemCount - 1 && Date.now() - viewStartedAtMs >= MIN_END_ITEM_MS;
+      const atLastItem = ctx.index >= ctx.itemCount - 1;
       const counterlessDone = !ctx.showCounter || ctx.audioMode === 'listen';
 
       if (
         !reported &&
-        (ctx.isAllDone ||
-          atLastItemAfterMin ||
-          (totalMs >= MIN_READ_MS && (counterlessDone || isExiting)))
+        totalMs >= MIN_READ_MS &&
+        (ctx.isAllDone || atLastItem || counterlessDone || isExiting)
       ) {
         triggerCompleted();
       }

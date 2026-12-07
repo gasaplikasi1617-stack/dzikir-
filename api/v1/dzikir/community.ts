@@ -64,7 +64,7 @@ const PETANG_DONE_PATH = `${DZIKIR_INTERNAL_PREFIX}petang-done`;
 const QURAN_DONE_PATH = `${DZIKIR_INTERNAL_PREFIX}quran-done`;
 
 const ACTIVE_WINDOW_MS = 180_000;
-const MIN_READ_COMPLETE_SEC = 60;
+const MIN_READ_COMPLETE_SEC = 120;
 const MIN_QURAN_COMPLETE_SEC = 120;
 const COMMUNITY_CACHE_TTL_MS = 5_000;
 const RECENT_DONE_TTL_MS = 30 * 60 * 1000;
@@ -422,8 +422,8 @@ function computeCommunityStats(
   const explicitPagiDoneSet = new Set<string>();
   const explicitPetangDoneSet = new Set<string>();
   const explicitQuranDoneSet = new Set<string>();
-  const readPagiSet = new Set<string>();
-  const readPetangSet = new Set<string>();
+  const pagiSecByVisitor = new Map<string, number>();
+  const petangSecByVisitor = new Map<string, number>();
   const quranSecByVisitor = new Map<string, number>();
   const latestRealByVisitor = new Map<string, StoredEvent>();
 
@@ -454,10 +454,10 @@ function computeCommunityStats(
         explicitPetangDoneSet.add(ev.visitorId);
       } else if (ev.path === QURAN_DONE_PATH) {
         explicitQuranDoneSet.add(ev.visitorId);
-      } else if (DZIKIR_PAGI_PATHS.has(ev.path) && durSec >= MIN_READ_COMPLETE_SEC) {
-        readPagiSet.add(ev.visitorId);
-      } else if (DZIKIR_PETANG_PATHS.has(ev.path) && durSec >= MIN_READ_COMPLETE_SEC) {
-        readPetangSet.add(ev.visitorId);
+      } else if (DZIKIR_PAGI_PATHS.has(ev.path)) {
+        pagiSecByVisitor.set(ev.visitorId, (pagiSecByVisitor.get(ev.visitorId) ?? 0) + durSec);
+      } else if (DZIKIR_PETANG_PATHS.has(ev.path)) {
+        petangSecByVisitor.set(ev.visitorId, (petangSecByVisitor.get(ev.visitorId) ?? 0) + durSec);
       } else if (isQuranReaderPath(ev.path)) {
         quranSecByVisitor.set(ev.visitorId, (quranSecByVisitor.get(ev.visitorId) ?? 0) + durSec);
       }
@@ -468,6 +468,20 @@ function computeCommunityStats(
       if (!prev || ev.createdAtMs > prev.createdAtMs) {
         latestRealByVisitor.set(ev.visitorId, ev);
       }
+    }
+  }
+
+  const readPagiSet = new Set<string>();
+  for (const [vid, totalSec] of pagiSecByVisitor.entries()) {
+    if (totalSec >= MIN_READ_COMPLETE_SEC) {
+      readPagiSet.add(vid);
+    }
+  }
+
+  const readPetangSet = new Set<string>();
+  for (const [vid, totalSec] of petangSecByVisitor.entries()) {
+    if (totalSec >= MIN_READ_COMPLETE_SEC) {
+      readPetangSet.add(vid);
     }
   }
 

@@ -13,7 +13,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { GOLD, NAVY } from '../data/dzikirMeta';
-import type { DzikirKind } from '../utils/dzikirStorage';
+import { MIN_DZIKIR_COMMUNITY_READ_MS, type DzikirKind } from '../utils/dzikirStorage';
 import { getDzikirItems, subscribeDzikirTargets } from '../utils/dzikirTargets';
 import {
   getYouTubeId,
@@ -150,11 +150,9 @@ export function DzikirVideoPage({ variant }: { variant: DzikirKind }) {
   }, [currentSlide]);
 
   useEffect(() => {
-    const MIN_WATCH_MS = 60_000;
-    const MIN_END_SLIDE_MS = 12_000;
+    const MIN_WATCH_MS = MIN_DZIKIR_COMMUNITY_READ_MS;
     const todayKey = toDateKey(new Date());
     const storageKey = `dzikir_active_read_ms:${variant}:${todayKey}`;
-    const viewStartedAtMs = Date.now();
 
     const readStoredMs = (): number => {
       try {
@@ -207,12 +205,7 @@ export function DzikirVideoPage({ variant }: { variant: DzikirKind }) {
         pulseActiveVisit(document.visibilityState === 'hidden' ? 5000 : 0);
       }
 
-      const reachedEndSlide =
-        totalEpisodes > 0 &&
-        curSlideRef.current >= totalEpisodes &&
-        Date.now() - viewStartedAtMs >= MIN_END_SLIDE_MS;
-
-      if (!reported && (totalMs >= MIN_WATCH_MS || reachedEndSlide)) {
+      if (!reported && totalMs >= MIN_WATCH_MS) {
         triggerCompleted();
       }
     };
@@ -258,7 +251,7 @@ export function DzikirVideoPage({ variant }: { variant: DzikirKind }) {
       checkAndReport();
       flushVisitDurationNow();
     };
-  }, [variant, totalEpisodes]);
+  }, [variant]);
 
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {

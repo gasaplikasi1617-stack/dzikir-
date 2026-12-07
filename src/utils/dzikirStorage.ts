@@ -11,7 +11,21 @@ const CHALLENGE_DUR_KEY = 'challengeDuration';
 const CHALLENGE_START_KEY = 'challengeStartDateMillis';
 const CHALLENGE_DAILY_KEY = 'challengeDailyCompletions';
 
+export const MIN_DZIKIR_COMMUNITY_READ_MS = 120_000;
+
 export type DzikirKind = 'pagi' | 'petang';
+
+export function getDzikirActiveReadMs(
+  kind: DzikirKind,
+  dateKey: string = toDateKey(new Date())
+): number {
+  try {
+    const val = Number(localStorage.getItem(`dzikir_active_read_ms:${kind}:${dateKey}`) ?? 0);
+    return Number.isFinite(val) && val > 0 ? val : 0;
+  } catch {
+    return 0;
+  }
+}
 
 export interface DailyDzikirEntry {
   pagi: boolean;
@@ -215,7 +229,9 @@ function markKindDoneIfComplete(kind: DzikirKind, ratio: number): void {
     localStorage.setItem(DAILY_LOG_KEY, JSON.stringify(log));
     saveSessionMeta(today, kind, activeSource ?? 'app');
   }
-  void reportDzikirCompletion(kind, today);
+  if (getDzikirActiveReadMs(kind, today) >= MIN_DZIKIR_COMMUNITY_READ_MS) {
+    void reportDzikirCompletion(kind, today);
+  }
 }
 
 function updateDailyRecap(dateKey: string, pagiRatio: number, petangRatio: number): void {
@@ -267,8 +283,12 @@ export function syncTodayDzikirProgress(): {
   markKindDoneIfComplete('pagi', pagi);
   markKindDoneIfComplete('petang', petang);
   const todayLog = getDzikirDailyLog()[today];
-  if (todayLog?.pagi) void reportDzikirCompletion('pagi', today);
-  if (todayLog?.petang) void reportDzikirCompletion('petang', today);
+  if (todayLog?.pagi && getDzikirActiveReadMs('pagi', today) >= MIN_DZIKIR_COMMUNITY_READ_MS) {
+    void reportDzikirCompletion('pagi', today);
+  }
+  if (todayLog?.petang && getDzikirActiveReadMs('petang', today) >= MIN_DZIKIR_COMMUNITY_READ_MS) {
+    void reportDzikirCompletion('petang', today);
+  }
   const challengeDay = checkChallengeToday();
   return { pagi, petang, challengeDay };
 }
