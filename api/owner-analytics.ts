@@ -590,21 +590,24 @@ function createPasswordRecord(password: string): StoredOwnerAuth {
 }
 
 function verifyPasswordConstantTime(candidate: string, store: AnalyticsStoreData): boolean {
+  if (store.auth) {
+    try {
+      const expected = Buffer.from(store.auth.hash, 'hex');
+      const actual = hashPasswordScrypt(candidate, store.auth.salt);
+      if (expected.length === actual.length && crypto.timingSafeEqual(expected, actual)) {
+        return true;
+      }
+    } catch {
+      // fall through to env passcode check
+    }
+  }
   const envPass = getEnvPasscode();
   if (envPass.length > 0) {
     const a = crypto.createHash('sha256').update(candidate).digest();
     const b = crypto.createHash('sha256').update(envPass).digest();
     return crypto.timingSafeEqual(a, b);
   }
-  if (!store.auth) return false;
-  try {
-    const expected = Buffer.from(store.auth.hash, 'hex');
-    const actual = hashPasswordScrypt(candidate, store.auth.salt);
-    if (expected.length !== actual.length) return false;
-    return crypto.timingSafeEqual(expected, actual);
-  } catch {
-    return false;
-  }
+  return false;
 }
 
 function getSigningKey(store: AnalyticsStoreData): Buffer {
@@ -946,12 +949,13 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
     }
 
     const configured = usingEnvPasscode || store.auth !== null;
+    const passwordManagedOnlyByEnv = usingEnvPasscode && store.auth === null;
 
     // 2. Public auth-status check (never returns counts)
     if (method === 'GET' && action === 'status') {
       res.status(200).json({
         configured,
-        usingEnvPasscode,
+        usingEnvPasscode: passwordManagedOnlyByEnv,
         storageMode,
         configError: null,
         envDiagnostics,
@@ -1009,7 +1013,7 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
         return;
       }
       let activeStore = store;
-      if (!usingEnvPasscode && !store.sessionSecret) {
+      if (!store.sessionSecret && (!usingEnvPasscode || store.auth !== null)) {
         activeStore = {
           ...store,
           sessionSecret: crypto.randomBytes(32).toString('hex'),
@@ -1021,7 +1025,7 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
         token,
         expiresAt,
         excludeOwnerVisits: activeStore.excludeOwnerVisits,
-        usingEnvPasscode,
+        usingEnvPasscode: passwordManagedOnlyByEnv,
         storageMode,
       });
       return;
@@ -1060,7 +1064,7 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
         totalHits: Math.max(publicEvents.length, store.totalHits - excludedCount),
         events: publicEvents,
         excludeOwnerVisits: store.excludeOwnerVisits,
-        usingEnvPasscode,
+        usingEnvPasscode: passwordManagedOnlyByEnv,
         storageMode,
       });
       return;
@@ -1082,7 +1086,7 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
     }
 
     if (method === 'POST' && action === 'change-password') {
-      if (usingEnvPasscode) {
+      if (passwordManagedOnlyByEnv) {
         res.status(409).json({
           error: 'Password dikelola melalui environment variable OWNER_PASSCODE di server.',
         });
