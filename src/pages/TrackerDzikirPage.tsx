@@ -331,7 +331,7 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
       }
     };
     fetchNow();
-    const timer = window.setInterval(loadIfVisible, 15000);
+    const timer = window.setInterval(loadIfVisible, 60_000);
     window.addEventListener('focus', fetchNow);
     document.addEventListener('visibilitychange', loadIfVisible);
     const unsubCommunity = subscribeCommunityStats((stats) => {

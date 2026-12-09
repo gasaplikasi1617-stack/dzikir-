@@ -67,6 +67,9 @@ const ACTIVE_WINDOW_MS = 180_000;
 const MIN_READ_COMPLETE_SEC = 120;
 const MIN_QURAN_COMPLETE_SEC = 120;
 const COMMUNITY_CACHE_TTL_MS = 5_000;
+const MISYKAT_COMMUNITY_URL = 'https://misykat.org/api/v1/dzikir/community';
+const MISYKAT_CACHE_TTL_MS = 60_000;
+const MISYKAT_STALE_FALLBACK_MS = 5 * 60_000;
 const RECENT_DONE_TTL_MS = 30 * 60 * 1000;
 const REDIS_STORE_KEY = 'dzikir_owner_analytics_v1';
 
@@ -112,7 +115,24 @@ function isNonProdCommunityWrite(req: ApiReqLike): boolean {
   return false;
 }
 
+interface ExternalMisykatStats {
+  pagiDone: number;
+  petangDone: number;
+  activePagi: number;
+  activePetang: number;
+}
+
+const ZERO_MISYKAT_STATS: ExternalMisykatStats = {
+  pagiDone: 0,
+  petangDone: 0,
+  activePagi: 0,
+  activePetang: 0,
+};
+
 let eventsCache: { fetchedAtMs: number; events: StoredEvent[] } | null = null;
+let misykatCache: { fetchedAtMs: number; dateKey: string; data: ExternalMisykatStats } | null =
+  null;
+let inflightMisykat: Promise<ExternalMisykatStats> | null = null;
 const recentDoneOverlay = new Map<string, StoredEvent>();
 const recordedDzikirDoneKeys = new Set<string>();
 
@@ -414,6 +434,87 @@ function getJakartaDateKey(date: Date = new Date()): string {
   }
 }
 
+function toSafeCount(val: unknown): number {
+  const num = Number(val ?? 0);
+  return Number.isFinite(num) && num > 0 ? Math.round(num) : 0;
+}
+
+async function fetchMisykatCommunityStats(targetDateKey: string): Promise<ExternalMisykatStats> {
+  const todayJakarta = getJakartaDateKey();
+  if (targetDateKey !== todayJakarta) {
+    return ZERO_MISYKAT_STATS;
+  }
+
+  const now = Date.now();
+  if (
+    misykatCache &&
+    misykatCache.dateKey === targetDateKey &&
+    now - misykatCache.fetchedAtMs < MISYKAT_CACHE_TTL_MS
+  ) {
+    return misykatCache.data;
+  }
+
+  if (inflightMisykat) {
+    return inflightMisykat;
+  }
+
+  inflightMisykat = (async () => {
+    try {
+      const resp = await fetch(
+        `${MISYKAT_COMMUNITY_URL}?dateKey=${encodeURIComponent(targetDateKey)}`,
+        {
+          headers: { Accept: 'application/json' },
+          signal: AbortSignal.timeout(4500),
+        }
+      );
+      if (!resp.ok) {
+        throw new Error(`Misykat HTTP ${resp.status}`);
+      }
+      const json = (await resp.json()) as {
+        success?: boolean;
+        data?: Record<string, unknown>;
+      };
+      if (!json?.success || !json.data || typeof json.data !== 'object') {
+        throw new Error('Misykat payload invalid');
+      }
+      const data: ExternalMisykatStats = {
+        pagiDone: toSafeCount(json.data.pagiDone),
+        petangDone: toSafeCount(json.data.petangDone),
+        activePagi: toSafeCount(json.data.activePagi),
+        activePetang: toSafeCount(json.data.activePetang),
+      };
+      misykatCache = { fetchedAtMs: Date.now(), dateKey: targetDateKey, data };
+      return data;
+    } catch {
+      if (
+        misykatCache &&
+        misykatCache.dateKey === targetDateKey &&
+        Date.now() - misykatCache.fetchedAtMs < MISYKAT_STALE_FALLBACK_MS
+      ) {
+        return misykatCache.data;
+      }
+      return ZERO_MISYKAT_STATS;
+    } finally {
+      inflightMisykat = null;
+    }
+  })();
+
+  return inflightMisykat;
+}
+
+function combineCommunityStats(
+  localStats: CommunityStatsPayload,
+  misykatStats: ExternalMisykatStats
+): CommunityStatsPayload {
+  return {
+    ...localStats,
+    pagiDone: localStats.pagiDone + misykatStats.pagiDone,
+    petangDone: localStats.petangDone + misykatStats.petangDone,
+    activePagi: localStats.activePagi + misykatStats.activePagi,
+    activePetang: localStats.activePetang + misykatStats.activePetang,
+  };
+}
+
 function computeCommunityStats(
   events: StoredEvent[],
   targetDateKey: string,
@@ -590,8 +691,11 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
         });
       }
 
-      const events = await loadEvents();
-      const stats = computeCommunityStats(events, dateKey);
+      const [events, misykatStats] = await Promise.all([
+        loadEvents(),
+        fetchMisykatCommunityStats(dateKey),
+      ]);
+      const stats = combineCommunityStats(computeCommunityStats(events, dateKey), misykatStats);
       res.status(200).json({ success: true, data: stats });
       return;
     } catch {
@@ -618,17 +722,26 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
       : getJakartaDateKey();
 
     try {
-      const events = await loadEvents();
-      const stats = computeCommunityStats(events, targetDateKey);
+      const [events, misykatStats] = await Promise.all([
+        loadEvents(),
+        fetchMisykatCommunityStats(targetDateKey),
+      ]);
+      const stats = combineCommunityStats(
+        computeCommunityStats(events, targetDateKey),
+        misykatStats
+      );
       res.status(200).json({ success: true, data: stats });
     } catch {
+      const fallbackMisykat = await fetchMisykatCommunityStats(targetDateKey).catch(
+        () => ZERO_MISYKAT_STATS
+      );
       res.status(200).json({
         success: true,
         data: {
-          pagiDone: 0,
-          petangDone: 0,
-          activePagi: 0,
-          activePetang: 0,
+          pagiDone: fallbackMisykat.pagiDone,
+          petangDone: fallbackMisykat.petangDone,
+          activePagi: fallbackMisykat.activePagi,
+          activePetang: fallbackMisykat.activePetang,
           quranDone: 0,
           quranActive: 0,
           quranMaxSec: 0,
