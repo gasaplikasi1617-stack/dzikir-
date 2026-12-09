@@ -1302,7 +1302,7 @@ function OwnerAnalyticsInner() {
               Rekap Pengguna Ibadah
             </p>
             <p className="mt-0.5 text-[11px] text-gray-500">
-              Server sendiri &amp; API Misykat · min. 2 menit baca/dengar
+              Min. 2 menit baca atau dengar · Server sendiri &amp; API Misykat
             </p>
           </div>
           <span
@@ -1315,9 +1315,9 @@ function OwnerAnalyticsInner() {
         </div>
 
         {/* Ringkasan Hari Ini */}
-        <div className="mt-3 space-y-2.5">
+        <div className="mt-3.5 space-y-2.5">
           {/* Baca Al-Qur'an */}
-          <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-3">
+          <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-3.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <BookOpen size={16} strokeWidth={1.75} style={{ color: '#059669' }} />
@@ -1326,17 +1326,17 @@ function OwnerAnalyticsInner() {
                 </span>
               </div>
               <span className="rounded-md bg-white px-2 py-0.5 text-[10px] font-bold text-emerald-700">
-                Server Aplikasi
+                Server sendiri
               </span>
             </div>
-            <div className="mt-2 grid grid-cols-3 gap-2">
-              <div className="rounded-lg bg-white px-2.5 py-1.5 text-center">
+            <div className="mt-2.5 grid grid-cols-3 gap-2">
+              <div className="rounded-lg bg-white px-2.5 py-2 text-center">
                 <p className="text-[10px] font-semibold text-gray-500">Selesai / ≥2m</p>
                 <p className="mt-0.5 text-base font-black tabular-nums" style={{ color: '#059669' }}>
                   {practiceRecap.liveLocal.quranDone.toLocaleString('id-ID')}
                 </p>
               </div>
-              <div className="rounded-lg bg-white px-2.5 py-1.5 text-center">
+              <div className="rounded-lg bg-white px-2.5 py-2 text-center">
                 <p className="text-[10px] font-semibold text-gray-500">Sedang Baca</p>
                 <p className="mt-0.5 flex items-center justify-center gap-1 text-base font-black tabular-nums" style={{ color: NAVY }}>
                   {practiceRecap.liveLocal.quranActive > 0 && (
@@ -1345,7 +1345,7 @@ function OwnerAnalyticsInner() {
                   {practiceRecap.liveLocal.quranActive.toLocaleString('id-ID')}
                 </p>
               </div>
-              <div className="rounded-lg bg-white px-2.5 py-1.5 text-center">
+              <div className="rounded-lg bg-white px-2.5 py-2 text-center">
                 <p className="text-[10px] font-semibold text-gray-500">Terlama</p>
                 <p className="mt-0.5 flex items-center justify-center gap-1 text-xs font-black tabular-nums" style={{ color: NAVY }}>
                   <Clock size={12} strokeWidth={1.75} className="text-amber-600" />
@@ -1357,73 +1357,95 @@ function OwnerAnalyticsInner() {
             </div>
           </div>
 
-          {/* Dzikir Pagi & Petang: Server Sendiri + Misykat */}
-          <div className="grid grid-cols-2 gap-2.5">
-            {[
-              {
-                label: 'Dzikir Pagi',
-                icon: <Sun size={15} strokeWidth={1.75} style={{ color: '#D97706' }} />,
-                serverDone: practiceRecap.liveLocal.pagiDone,
-                serverActive: practiceRecap.liveLocal.activePagi,
-                misykatDone: practiceRecap.liveMisykat.pagiDone,
-                misykatActive: practiceRecap.liveMisykat.activePagi,
-              },
-              {
-                label: 'Dzikir Petang',
-                icon: <MoonStar size={15} strokeWidth={1.75} style={{ color: NAVY }} />,
-                serverDone: practiceRecap.liveLocal.petangDone,
-                serverActive: practiceRecap.liveLocal.activePetang,
-                misykatDone: practiceRecap.liveMisykat.petangDone,
-                misykatActive: practiceRecap.liveMisykat.activePetang,
-              },
-            ].map((dz) => {
-              const totalDone = dz.serverDone + dz.misykatDone;
-              const totalActive = dz.serverActive + dz.misykatActive;
-              return (
-                <div
-                  key={dz.label}
-                  className="rounded-xl border border-gray-100 bg-gray-50/80 p-3"
-                >
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="flex items-center gap-1.5 text-xs font-extrabold" style={{ color: NAVY }}>
-                      {dz.icon}
+          {/* Dzikir Pagi & Petang: kartu penuh berjejer rapi */}
+          {[
+            {
+              label: 'Dzikir Pagi',
+              icon: <Sun size={16} strokeWidth={1.75} style={{ color: '#D97706' }} />,
+              accentBg: 'bg-amber-50/40',
+              accentBorder: 'border-amber-100',
+              serverDone: practiceRecap.liveLocal.pagiDone,
+              serverActive: practiceRecap.liveLocal.activePagi,
+              misykatDone: practiceRecap.liveMisykat.pagiDone,
+              misykatActive: practiceRecap.liveMisykat.activePagi,
+            },
+            {
+              label: 'Dzikir Petang',
+              icon: <MoonStar size={16} strokeWidth={1.75} style={{ color: NAVY }} />,
+              accentBg: 'bg-slate-50/70',
+              accentBorder: 'border-slate-200/80',
+              serverDone: practiceRecap.liveLocal.petangDone,
+              serverActive: practiceRecap.liveLocal.activePetang,
+              misykatDone: practiceRecap.liveMisykat.petangDone,
+              misykatActive: practiceRecap.liveMisykat.activePetang,
+            },
+          ].map((dz) => {
+            const totalDone = dz.serverDone + dz.misykatDone;
+            const totalActive = dz.serverActive + dz.misykatActive;
+            return (
+              <div
+                key={dz.label}
+                className={`rounded-xl border ${dz.accentBorder} ${dz.accentBg} p-3.5`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    {dz.icon}
+                    <span className="text-xs font-extrabold" style={{ color: NAVY }}>
                       {dz.label}
                     </span>
                     {totalActive > 0 && (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 tabular-nums">
+                      <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 tabular-nums">
                         <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
-                        {totalActive}
+                        {totalActive} aktif
                       </span>
                     )}
                   </div>
-                  <p className="mt-1.5 text-2xl font-black leading-tight tabular-nums" style={{ color: NAVY }}>
-                    {totalDone.toLocaleString('id-ID')}{' '}
+                  <div className="flex items-baseline gap-1">
+                    <span className="text-[10px] font-semibold text-gray-500">Total</span>
+                    <span className="text-lg font-black tabular-nums" style={{ color: NAVY }}>
+                      {totalDone.toLocaleString('id-ID')}
+                    </span>
                     <span className="text-[11px] font-semibold text-gray-500">org</span>
-                  </p>
-                  <div className="mt-2 space-y-1 border-t border-gray-200/70 pt-1.5 text-[11px]">
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-gray-500">Server sendiri</span>
-                      <span className="font-bold tabular-nums text-gray-800">
-                        {dz.serverDone}
-                        {dz.serverActive > 0 ? ` (+${dz.serverActive})` : ''}
-                      </span>
+                  </div>
+                </div>
+
+                <div className="mt-2.5 grid grid-cols-2 gap-2">
+                  <div className="rounded-lg border border-gray-100 bg-white px-3 py-2">
+                    <p className="text-[10px] font-semibold text-gray-500">Server sendiri</p>
+                    <div className="mt-0.5 flex items-baseline justify-between gap-1">
+                      <p className="text-sm font-black tabular-nums" style={{ color: NAVY }}>
+                        {dz.serverDone.toLocaleString('id-ID')}{' '}
+                        <span className="text-[10.5px] font-semibold text-gray-500">org</span>
+                      </p>
+                      {dz.serverActive > 0 && (
+                        <span className="text-[10px] font-bold text-emerald-700 tabular-nums">
+                          +{dz.serverActive} aktif
+                        </span>
+                      )}
                     </div>
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-gray-500">API Misykat</span>
-                      <span className="font-bold tabular-nums text-emerald-700">
-                        {dz.misykatDone}
-                        {dz.misykatActive > 0 ? ` (+${dz.misykatActive})` : ''}
-                      </span>
+                  </div>
+                  <div className="rounded-lg border border-emerald-100 bg-white px-3 py-2">
+                    <p className="text-[10px] font-semibold text-emerald-700">API Misykat</p>
+                    <div className="mt-0.5 flex items-baseline justify-between gap-1">
+                      <p className="text-sm font-black tabular-nums text-emerald-700">
+                        {dz.misykatDone.toLocaleString('id-ID')}{' '}
+                        <span className="text-[10.5px] font-semibold text-emerald-600/80">org</span>
+                      </p>
+                      {dz.misykatActive > 0 && (
+                        <span className="text-[10px] font-bold text-emerald-700 tabular-nums">
+                          +{dz.misykatActive} aktif
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
-              );
-            })}
-          </div>
+              </div>
+            );
+          })}
         </div>
 
         {/* Toggle Rekap Harian vs Mingguan */}
-        <div className="mt-4 border-t border-gray-100 pt-3">
+        <div className="mt-4 border-t border-gray-100 pt-3.5">
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-extrabold text-gray-700">
               {recapPeriod === 'daily'
@@ -1462,9 +1484,12 @@ function OwnerAnalyticsInner() {
           </div>
 
           {recapPeriod === 'daily' ? (
-            <div className="mt-2.5 divide-y divide-gray-100">
+            <div className="mt-3 space-y-2.5">
               {practiceRecap.dailyRows.map((row, idx) => (
-                <div key={row.dateKey} className="py-2.5">
+                <div
+                  key={row.dateKey}
+                  className="rounded-xl border border-gray-100 bg-gray-50/70 p-3"
+                >
                   <div className="flex items-center justify-between text-xs">
                     <span
                       className="font-extrabold"
@@ -1476,42 +1501,79 @@ function OwnerAnalyticsInner() {
                       {row.dateKey}
                     </span>
                   </div>
-                  <div className="mt-1.5 grid grid-cols-3 gap-1.5 text-[11px]">
-                    <div className="rounded-lg bg-emerald-50/70 px-2 py-1.5">
-                      <p className="text-[10px] font-semibold text-gray-500">Al-Qur’an</p>
-                      <p className="font-black tabular-nums text-emerald-700">
-                        {row.serverQuran} org
-                      </p>
-                      <p className="text-[9.5px] tabular-nums text-gray-500">
-                        {row.quranMaxSec > 0 ? `Max ${formatDuration(row.quranMaxSec)}` : 'Server'}
-                      </p>
+
+                  <div className="mt-2 divide-y divide-gray-200/70 rounded-lg bg-white px-3">
+                    {/* Al-Qur'an */}
+                    <div className="flex items-center justify-between gap-2 py-2 text-[11px]">
+                      <span className="flex items-center gap-1.5 font-bold text-gray-700">
+                        <BookOpen size={13} strokeWidth={1.75} style={{ color: '#059669' }} />
+                        Al-Qur’an
+                      </span>
+                      <div className="flex items-center gap-2.5 tabular-nums">
+                        <span className="text-[10px] font-medium text-gray-400">
+                          Server sendiri
+                          {row.quranMaxSec > 0 ? ` · Max ${formatDuration(row.quranMaxSec)}` : ''}
+                        </span>
+                        <span className="font-black text-emerald-700">
+                          {row.serverQuran} org
+                        </span>
+                      </div>
                     </div>
-                    <div className="rounded-lg bg-gray-50 px-2 py-1.5">
-                      <p className="text-[10px] font-semibold text-gray-500">Dzikir Pagi</p>
-                      <p className="font-black tabular-nums" style={{ color: NAVY }}>
-                        {row.totalPagi} org
-                      </p>
-                      <p className="text-[9.5px] tabular-nums text-gray-500">
-                        Srv {row.serverPagi} · Msk {row.misykatPagi}
-                      </p>
+
+                    {/* Dzikir Pagi */}
+                    <div className="flex items-center justify-between gap-2 py-2 text-[11px]">
+                      <span className="flex items-center gap-1.5 font-bold text-gray-700">
+                        <Sun size={13} strokeWidth={1.75} style={{ color: '#D97706' }} />
+                        Dzikir Pagi
+                      </span>
+                      <div className="flex items-center gap-2.5 tabular-nums">
+                        <span className="text-[10px] text-gray-500">
+                          Server <strong className="text-gray-800">{row.serverPagi}</strong>
+                        </span>
+                        <span className="text-[10px] text-emerald-700">
+                          Misykat <strong>{row.misykatPagi}</strong>
+                        </span>
+                        <span
+                          className="min-w-[44px] text-right font-black"
+                          style={{ color: NAVY }}
+                        >
+                          {row.totalPagi} org
+                        </span>
+                      </div>
                     </div>
-                    <div className="rounded-lg bg-gray-50 px-2 py-1.5">
-                      <p className="text-[10px] font-semibold text-gray-500">Dzikir Petang</p>
-                      <p className="font-black tabular-nums" style={{ color: NAVY }}>
-                        {row.totalPetang} org
-                      </p>
-                      <p className="text-[9.5px] tabular-nums text-gray-500">
-                        Srv {row.serverPetang} · Msk {row.misykatPetang}
-                      </p>
+
+                    {/* Dzikir Petang */}
+                    <div className="flex items-center justify-between gap-2 py-2 text-[11px]">
+                      <span className="flex items-center gap-1.5 font-bold text-gray-700">
+                        <MoonStar size={13} strokeWidth={1.75} style={{ color: NAVY }} />
+                        Dzikir Petang
+                      </span>
+                      <div className="flex items-center gap-2.5 tabular-nums">
+                        <span className="text-[10px] text-gray-500">
+                          Server <strong className="text-gray-800">{row.serverPetang}</strong>
+                        </span>
+                        <span className="text-[10px] text-emerald-700">
+                          Misykat <strong>{row.misykatPetang}</strong>
+                        </span>
+                        <span
+                          className="min-w-[44px] text-right font-black"
+                          style={{ color: NAVY }}
+                        >
+                          {row.totalPetang} org
+                        </span>
+                      </div>
                     </div>
                   </div>
                 </div>
               ))}
             </div>
           ) : (
-            <div className="mt-2.5 divide-y divide-gray-100">
+            <div className="mt-3 space-y-2.5">
               {practiceRecap.weeklyRows.map((wk, idx) => (
-                <div key={wk.startKey} className="py-2.5">
+                <div
+                  key={wk.startKey}
+                  className="rounded-xl border border-gray-100 bg-gray-50/70 p-3"
+                >
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span
                       className="font-extrabold"
@@ -1523,44 +1585,77 @@ function OwnerAnalyticsInner() {
                       {wk.rangeLabel}
                     </span>
                   </div>
-                  <div className="mt-1.5 grid grid-cols-3 gap-1.5 text-[11px]">
-                    <div className="rounded-lg bg-emerald-50/70 px-2 py-1.5">
-                      <p className="text-[10px] font-semibold text-gray-500">Al-Qur’an</p>
-                      <p className="font-black tabular-nums text-emerald-700">
-                        {wk.quranUnique} org
-                      </p>
-                      <p className="text-[9.5px] tabular-nums text-gray-500">
-                        {wk.quranDays} sesi ·{' '}
-                        {wk.quranMaxSec > 0 ? formatDuration(wk.quranMaxSec) : '-'}
-                      </p>
+
+                  <div className="mt-2 divide-y divide-gray-200/70 rounded-lg bg-white px-3">
+                    {/* Al-Qur'an */}
+                    <div className="flex items-center justify-between gap-2 py-2 text-[11px]">
+                      <span className="flex items-center gap-1.5 font-bold text-gray-700">
+                        <BookOpen size={13} strokeWidth={1.75} style={{ color: '#059669' }} />
+                        Al-Qur’an
+                      </span>
+                      <div className="flex items-center gap-2.5 tabular-nums">
+                        <span className="text-[10px] font-medium text-gray-400">
+                          Server · {wk.quranDays} sesi
+                          {wk.quranMaxSec > 0 ? ` · ${formatDuration(wk.quranMaxSec)}` : ''}
+                        </span>
+                        <span className="font-black text-emerald-700">
+                          {wk.quranUnique} org
+                        </span>
+                      </div>
                     </div>
-                    <div className="rounded-lg bg-gray-50 px-2 py-1.5">
-                      <p className="text-[10px] font-semibold text-gray-500">Dzikir Pagi</p>
-                      <p className="font-black tabular-nums" style={{ color: NAVY }}>
-                        {wk.pagiTotalDays}x
-                      </p>
-                      <p className="text-[9.5px] tabular-nums text-gray-500">
-                        Srv {wk.pagiServerDays} ({wk.pagiServerUnique} org) · Msk {wk.pagiMisykatDays}
-                      </p>
+
+                    {/* Dzikir Pagi */}
+                    <div className="flex items-center justify-between gap-2 py-2 text-[11px]">
+                      <span className="flex items-center gap-1.5 font-bold text-gray-700">
+                        <Sun size={13} strokeWidth={1.75} style={{ color: '#D97706' }} />
+                        Dzikir Pagi
+                      </span>
+                      <div className="flex items-center gap-2.5 tabular-nums">
+                        <span className="text-[10px] text-gray-500">
+                          Server{' '}
+                          <strong className="text-gray-800">{wk.pagiServerDays}</strong> (
+                          {wk.pagiServerUnique} org)
+                        </span>
+                        <span className="text-[10px] text-emerald-700">
+                          Misykat <strong>{wk.pagiMisykatDays}</strong>
+                        </span>
+                        <span
+                          className="min-w-[40px] text-right font-black"
+                          style={{ color: NAVY }}
+                        >
+                          {wk.pagiTotalDays}x
+                        </span>
+                      </div>
                     </div>
-                    <div className="rounded-lg bg-gray-50 px-2 py-1.5">
-                      <p className="text-[10px] font-semibold text-gray-500">Dzikir Petang</p>
-                      <p className="font-black tabular-nums" style={{ color: NAVY }}>
-                        {wk.petangTotalDays}x
-                      </p>
-                      <p className="text-[9.5px] tabular-nums text-gray-500">
-                        Srv {wk.petangServerDays} ({wk.petangServerUnique} org) · Msk {wk.petangMisykatDays}
-                      </p>
+
+                    {/* Dzikir Petang */}
+                    <div className="flex items-center justify-between gap-2 py-2 text-[11px]">
+                      <span className="flex items-center gap-1.5 font-bold text-gray-700">
+                        <MoonStar size={13} strokeWidth={1.75} style={{ color: NAVY }} />
+                        Dzikir Petang
+                      </span>
+                      <div className="flex items-center gap-2.5 tabular-nums">
+                        <span className="text-[10px] text-gray-500">
+                          Server{' '}
+                          <strong className="text-gray-800">{wk.petangServerDays}</strong> (
+                          {wk.petangServerUnique} org)
+                        </span>
+                        <span className="text-[10px] text-emerald-700">
+                          Misykat <strong>{wk.petangMisykatDays}</strong>
+                        </span>
+                        <span
+                          className="min-w-[40px] text-right font-black"
+                          style={{ color: NAVY }}
+                        >
+                          {wk.petangTotalDays}x
+                        </span>
+                      </div>
                     </div>
                   </div>
                 </div>
               ))}
             </div>
           )}
-
-          <p className="mt-2 text-[10px] leading-relaxed text-gray-400">
-            Ket: Srv = database server aplikasi ini, Msk = API eksternal Misykat (tersimpan otomatis per hari setiap dasbor Owner dibuka).
-          </p>
         </div>
       </div>
 
