@@ -1,12 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import {
-  computeCommunityStats,
-  fetchMisykatCommunityStats,
-  getJakartaDateKey,
-  ZERO_MISYKAT_STATS,
-} from './v1/dzikir/community';
 
 export interface ApiReqLike {
   method?: string;
@@ -89,6 +83,241 @@ const DEFAULT_GAS_WEBAPP_URL =
 const EPHEMERAL_FALLBACK_KEY = crypto.randomBytes(32);
 
 const DZIKIR_INTERNAL_PREFIX = '/_dzikir/';
+const DZIKIR_PAGI_PATHS = new Set(['/dzikir/pagi', '/dzikir/pagi/video']);
+const DZIKIR_PETANG_PATHS = new Set(['/dzikir/petang', '/dzikir/petang/video']);
+const PAGI_DONE_PATH = `${DZIKIR_INTERNAL_PREFIX}pagi-done`;
+const PETANG_DONE_PATH = `${DZIKIR_INTERNAL_PREFIX}petang-done`;
+const QURAN_DONE_PATH = `${DZIKIR_INTERNAL_PREFIX}quran-done`;
+const PRACTICE_ACTIVE_WINDOW_MS = 180_000;
+const MIN_PRACTICE_COMPLETE_SEC = 120;
+const MISYKAT_COMMUNITY_URL = 'https://misykat.org/api/v1/dzikir/community';
+const MISYKAT_CACHE_TTL_MS = 60_000;
+const MISYKAT_STALE_FALLBACK_MS = 5 * 60_000;
+
+interface ExternalMisykatStats {
+  pagiDone: number;
+  petangDone: number;
+  activePagi: number;
+  activePetang: number;
+}
+
+interface PracticeStatsPayload {
+  pagiDone: number;
+  petangDone: number;
+  activePagi: number;
+  activePetang: number;
+  quranDone: number;
+  quranActive: number;
+  quranMaxSec: number;
+}
+
+const ZERO_MISYKAT_STATS: ExternalMisykatStats = {
+  pagiDone: 0,
+  petangDone: 0,
+  activePagi: 0,
+  activePetang: 0,
+};
+
+let misykatCache: { fetchedAtMs: number; dateKey: string; data: ExternalMisykatStats } | null =
+  null;
+let inflightMisykat: Promise<ExternalMisykatStats> | null = null;
+
+function isQuranReaderPath(rawPath: string): boolean {
+  return rawPath.startsWith('/alquran/') && rawPath.length > '/alquran/'.length;
+}
+
+function getJakartaDateKey(date: Date = new Date()): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Jakarta',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(date);
+  } catch {
+    return date.toISOString().slice(0, 10);
+  }
+}
+
+function toSafeCount(val: unknown): number {
+  const num = Number(val ?? 0);
+  return Number.isFinite(num) && num > 0 ? Math.round(num) : 0;
+}
+
+async function fetchMisykatCommunityStats(
+  targetDateKey: string
+): Promise<ExternalMisykatStats> {
+  const todayJakarta = getJakartaDateKey();
+  if (targetDateKey !== todayJakarta) {
+    return ZERO_MISYKAT_STATS;
+  }
+  const now = Date.now();
+  if (
+    misykatCache &&
+    misykatCache.dateKey === targetDateKey &&
+    now - misykatCache.fetchedAtMs < MISYKAT_CACHE_TTL_MS
+  ) {
+    return misykatCache.data;
+  }
+  if (inflightMisykat) {
+    return inflightMisykat;
+  }
+  inflightMisykat = (async () => {
+    try {
+      const resp = await fetch(
+        `${MISYKAT_COMMUNITY_URL}?dateKey=${encodeURIComponent(targetDateKey)}`,
+        {
+          headers: { Accept: 'application/json' },
+          signal: AbortSignal.timeout(4500),
+        }
+      );
+      if (!resp.ok) {
+        throw new Error(`Misykat HTTP ${resp.status}`);
+      }
+      const json = (await resp.json()) as {
+        success?: boolean;
+        data?: Record<string, unknown>;
+      };
+      if (!json?.success || !json.data || typeof json.data !== 'object') {
+        throw new Error('Misykat payload invalid');
+      }
+      const data: ExternalMisykatStats = {
+        pagiDone: toSafeCount(json.data.pagiDone),
+        petangDone: toSafeCount(json.data.petangDone),
+        activePagi: toSafeCount(json.data.activePagi),
+        activePetang: toSafeCount(json.data.activePetang),
+      };
+      misykatCache = { fetchedAtMs: Date.now(), dateKey: targetDateKey, data };
+      return data;
+    } catch {
+      if (
+        misykatCache &&
+        misykatCache.dateKey === targetDateKey &&
+        Date.now() - misykatCache.fetchedAtMs < MISYKAT_STALE_FALLBACK_MS
+      ) {
+        return misykatCache.data;
+      }
+      return ZERO_MISYKAT_STATS;
+    } finally {
+      inflightMisykat = null;
+    }
+  })();
+  return inflightMisykat;
+}
+
+function computeCommunityStats(
+  events: StoredVisitEvent[],
+  targetDateKey: string,
+  nowMs = Date.now()
+): PracticeStatsPayload {
+  const explicitPagiDoneSet = new Set<string>();
+  const explicitPetangDoneSet = new Set<string>();
+  const explicitQuranDoneSet = new Set<string>();
+  const pagiSecByVisitor = new Map<string, number>();
+  const petangSecByVisitor = new Map<string, number>();
+  const quranSecByVisitor = new Map<string, number>();
+  const latestRealByVisitor = new Map<string, StoredVisitEvent>();
+
+  const excludedSessionIds = new Set<string>();
+  for (const ev of events) {
+    if (ev && ev.sessionId && isExcludedSourceHost(ev.referrerHost || '', true)) {
+      excludedSessionIds.add(ev.sessionId);
+    }
+  }
+
+  for (const ev of events) {
+    if (!ev || !ev.visitorId) continue;
+    if (
+      isExcludedSourceHost(ev.referrerHost || '', true) ||
+      (ev.sessionId && excludedSessionIds.has(ev.sessionId))
+    ) {
+      continue;
+    }
+    const evDateKey = /^\d{4}-\d{2}-\d{2}$/.test(ev.dateKey)
+      ? ev.dateKey
+      : getJakartaDateKey(new Date(ev.createdAtMs || nowMs));
+    const durSec = Math.max(0, Number(ev.durationSec ?? 0) || 0);
+
+    if (evDateKey === targetDateKey) {
+      if (ev.path === PAGI_DONE_PATH) {
+        explicitPagiDoneSet.add(ev.visitorId);
+      } else if (ev.path === PETANG_DONE_PATH) {
+        explicitPetangDoneSet.add(ev.visitorId);
+      } else if (ev.path === QURAN_DONE_PATH) {
+        explicitQuranDoneSet.add(ev.visitorId);
+      } else if (DZIKIR_PAGI_PATHS.has(ev.path)) {
+        pagiSecByVisitor.set(ev.visitorId, (pagiSecByVisitor.get(ev.visitorId) ?? 0) + durSec);
+      } else if (DZIKIR_PETANG_PATHS.has(ev.path)) {
+        petangSecByVisitor.set(ev.visitorId, (petangSecByVisitor.get(ev.visitorId) ?? 0) + durSec);
+      } else if (isQuranReaderPath(ev.path)) {
+        quranSecByVisitor.set(ev.visitorId, (quranSecByVisitor.get(ev.visitorId) ?? 0) + durSec);
+      }
+    }
+
+    if (!ev.path.startsWith(DZIKIR_INTERNAL_PREFIX)) {
+      const prev = latestRealByVisitor.get(ev.visitorId);
+      if (!prev || ev.createdAtMs > prev.createdAtMs) {
+        latestRealByVisitor.set(ev.visitorId, ev);
+      }
+    }
+  }
+
+  const readPagiSet = new Set<string>();
+  for (const [vid, totalSec] of pagiSecByVisitor.entries()) {
+    if (totalSec >= MIN_PRACTICE_COMPLETE_SEC) readPagiSet.add(vid);
+  }
+  const readPetangSet = new Set<string>();
+  for (const [vid, totalSec] of petangSecByVisitor.entries()) {
+    if (totalSec >= MIN_PRACTICE_COMPLETE_SEC) readPetangSet.add(vid);
+  }
+
+  const quranDoneSet = new Set<string>(explicitQuranDoneSet);
+  let quranMaxSec = 0;
+  for (const [vid, totalSec] of quranSecByVisitor.entries()) {
+    if (totalSec > quranMaxSec) quranMaxSec = totalSec;
+    if (totalSec >= MIN_PRACTICE_COMPLETE_SEC) quranDoneSet.add(vid);
+  }
+  if (explicitQuranDoneSet.size > 0 && quranMaxSec < MIN_PRACTICE_COMPLETE_SEC) {
+    quranMaxSec = MIN_PRACTICE_COMPLETE_SEC;
+  }
+
+  const activePagiSet = new Set<string>();
+  const activePetangSet = new Set<string>();
+  const activeQuranSet = new Set<string>();
+
+  for (const [visitorId, latestEv] of latestRealByVisitor.entries()) {
+    const durationMs = Math.max(0, Number(latestEv.durationSec ?? 0) || 0) * 1000;
+    const lastActiveMs = latestEv.createdAtMs + durationMs;
+    if (nowMs - lastActiveMs <= PRACTICE_ACTIVE_WINDOW_MS && lastActiveMs <= nowMs + 60_000) {
+      if (DZIKIR_PAGI_PATHS.has(latestEv.path) && !explicitPagiDoneSet.has(visitorId)) {
+        activePagiSet.add(visitorId);
+      } else if (DZIKIR_PETANG_PATHS.has(latestEv.path) && !explicitPetangDoneSet.has(visitorId)) {
+        activePetangSet.add(visitorId);
+      } else if (isQuranReaderPath(latestEv.path)) {
+        activeQuranSet.add(visitorId);
+      }
+    }
+  }
+
+  const pagiDoneSet = new Set(explicitPagiDoneSet);
+  for (const vid of readPagiSet) {
+    if (!activePagiSet.has(vid)) pagiDoneSet.add(vid);
+  }
+  const petangDoneSet = new Set(explicitPetangDoneSet);
+  for (const vid of readPetangSet) {
+    if (!activePetangSet.has(vid)) petangDoneSet.add(vid);
+  }
+
+  return {
+    pagiDone: pagiDoneSet.size,
+    petangDone: petangDoneSet.size,
+    activePagi: activePagiSet.size,
+    activePetang: activePetangSet.size,
+    quranDone: quranDoneSet.size,
+    quranActive: activeQuranSet.size,
+    quranMaxSec,
+  };
+}
 
 function isExcludedSourceHost(rawHost: string, includeLocal: boolean): boolean {
   const host = rawHost.trim().toLowerCase().split(':')[0] ?? '';

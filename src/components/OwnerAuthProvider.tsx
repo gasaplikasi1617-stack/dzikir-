@@ -19,6 +19,7 @@ export interface EnvDiagnostics {
 interface OwnerAuthContextValue {
   token: string | null;
   isAuthReady: boolean;
+  statusKnown: boolean;
   isOwner: boolean;
   configured: boolean;
   usingEnvPasscode: boolean;
@@ -51,6 +52,7 @@ export function OwnerAuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [tokenExpiresAt, setTokenExpiresAt] = useState<number>(0);
   const [isAuthReady, setIsAuthReady] = useState(false);
+  const [statusKnown, setStatusKnown] = useState(false);
   const [configured, setConfigured] = useState(false);
   const [usingEnvPasscode, setUsingEnvPasscode] = useState(false);
   const [storageMode, setStorageMode] = useState<StorageMode>('disk');
@@ -73,16 +75,22 @@ export function OwnerAuthProvider({ children }: { children: ReactNode }) {
         error?: string;
       }>(res);
       if (!res.ok || !data) {
-        if (data?.error) setConfigError(data.error);
-        throw new Error(`HTTP ${res.status}`);
+        setStatusKnown(false);
+        setConfigError(
+          data?.error ||
+            `Gagal memeriksa status Owner (HTTP ${res.status}). Silakan coba muat ulang.`
+        );
+        return;
       }
+      setStatusKnown(true);
       setConfigured(Boolean(data.configured));
       setUsingEnvPasscode(Boolean(data.usingEnvPasscode));
       if (data.storageMode) setStorageMode(data.storageMode);
       setConfigError(data.configError ?? null);
       setEnvDiagnostics(data.envDiagnostics ?? null);
     } catch {
-      // Keep defaults if offline
+      setStatusKnown(false);
+      setConfigError('Tidak dapat terhubung ke server analisa Owner.');
     } finally {
       setIsAuthReady(true);
     }
@@ -233,6 +241,7 @@ export function OwnerAuthProvider({ children }: { children: ReactNode }) {
       value={{
         token,
         isAuthReady,
+        statusKnown,
         isOwner: Boolean(token),
         configured,
         usingEnvPasscode,

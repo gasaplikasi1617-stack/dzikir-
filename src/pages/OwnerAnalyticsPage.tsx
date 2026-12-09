@@ -266,6 +266,7 @@ function OwnerAnalyticsInner() {
   const {
     token,
     isAuthReady,
+    statusKnown,
     isOwner,
     configured,
     usingEnvPasscode,
@@ -278,6 +279,7 @@ function OwnerAnalyticsInner() {
     loginWithPassword,
     changeOwnerPassword,
     logoutOwner,
+    refreshStatus,
   } = useOwnerAuth();
 
   // First-run setup / Login form state
@@ -970,8 +972,10 @@ function OwnerAnalyticsInner() {
     );
   }
 
-  // Gate 1: Not logged in (either First-Run Owner Password Setup or Password Login)
+  // Gate 1: Not logged in (show Setup ONLY when server definitively reports configured=false without error)
   if (!isOwner) {
+    const isSetupMode = statusKnown && !configured && !configError;
+    const isLoginMode = !isSetupMode;
     const shownError = localFormError || authError || configError;
 
     return (
@@ -982,35 +986,45 @@ function OwnerAnalyticsInner() {
               className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl"
               style={{ backgroundColor: NAVY, color: GOLD }}
             >
-              {configured ? (
+              {isLoginMode ? (
                 <Lock size={28} strokeWidth={1.75} />
               ) : (
                 <ShieldCheck size={28} strokeWidth={1.75} />
               )}
             </div>
             <h2 className="mt-4 text-lg font-black tracking-tight" style={{ color: NAVY }}>
-              {configured ? 'Masuk Khusus Owner' : 'Buat Password Owner'}
+              {isLoginMode ? 'Masuk Khusus Owner' : 'Buat Password Owner'}
             </h2>
             <p className="mt-1.5 text-xs leading-relaxed text-gray-600">
-              {configured
+              {isLoginMode
                 ? 'Hide counter berjalan tersembunyi di latar belakang. Masukkan password Owner untuk melihat statistik pengunjung.'
                 : 'Belum ada password Owner. Buat password sekali di sini agar hanya Anda yang bisa membuka hide counter dan analisa pengunjung.'}
             </p>
           </div>
 
           {shownError && (
-            <p className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
-              {shownError}
-            </p>
+            <div className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+              <p>{shownError}</p>
+              {(!statusKnown || configError) && (
+                <button
+                  type="button"
+                  onClick={() => void refreshStatus()}
+                  className="mt-2 inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-red-200 bg-white px-2.5 py-1 text-[11px] font-bold text-red-700"
+                >
+                  <RefreshCw size={12} strokeWidth={1.75} />
+                  Muat Ulang Status
+                </button>
+              )}
+            </div>
           )}
 
           <form
-            onSubmit={configured ? handleLoginSubmit : handleSetupSubmit}
+            onSubmit={isLoginMode ? handleLoginSubmit : handleSetupSubmit}
             className="mt-4 space-y-3"
           >
             <div>
               <label className="mb-1 block text-xs font-bold text-gray-700">
-                {configured ? 'Password Owner' : 'Password Baru (min. 6 karakter)'}
+                {isLoginMode ? 'Password Owner' : 'Password Baru (min. 6 karakter)'}
               </label>
               <div className="relative">
                 <input
@@ -1018,7 +1032,7 @@ function OwnerAnalyticsInner() {
                   value={passwordInput}
                   onChange={(e) => setPasswordInput(e.target.value)}
                   placeholder="Masukkan password Owner..."
-                  autoComplete={configured ? 'current-password' : 'new-password'}
+                  autoComplete={isLoginMode ? 'current-password' : 'new-password'}
                   className="h-12 w-full rounded-xl border border-gray-300 bg-gray-50 pl-3.5 pr-11 text-sm font-semibold text-gray-900 focus:border-[#1E3A5F] focus:bg-white focus:outline-none"
                 />
                 <button
@@ -1036,7 +1050,7 @@ function OwnerAnalyticsInner() {
               </div>
             </div>
 
-            {!configured && (
+            {!isLoginMode && (
               <div>
                 <label className="mb-1 block text-xs font-bold text-gray-700">
                   Ulangi Password
@@ -1058,7 +1072,7 @@ function OwnerAnalyticsInner() {
               className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-extrabold text-white shadow-sm active:scale-[0.98] disabled:opacity-60"
               style={{ backgroundColor: NAVY }}
             >
-              {configured ? (
+              {isLoginMode ? (
                 <LogIn size={18} strokeWidth={1.75} style={{ color: GOLD }} />
               ) : (
                 <CheckCheck size={18} strokeWidth={1.75} style={{ color: GOLD }} />
@@ -1066,7 +1080,7 @@ function OwnerAnalyticsInner() {
               <span className="whitespace-nowrap">
                 {authLoading
                   ? 'Memproses...'
-                  : configured
+                  : isLoginMode
                     ? 'Buka Analisa Pengunjung'
                     : 'Simpan Password & Masuk'}
               </span>
