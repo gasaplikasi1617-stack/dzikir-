@@ -1,6 +1,12 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  computeCommunityStats,
+  fetchMisykatCommunityStats,
+  getJakartaDateKey,
+  ZERO_MISYKAT_STATS,
+} from './v1/dzikir/community';
 
 export interface ApiReqLike {
   method?: string;
@@ -1045,24 +1051,42 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
         }
       }
 
-      const isExcludedEvent = (ev: StoredVisitEvent): boolean =>
-        ev.path.startsWith(DZIKIR_INTERNAL_PREFIX) ||
-        isExcludedSourceHost(ev.referrerHost, true) ||
-        (Boolean(ev.sessionId) && excludedSessionIds.has(ev.sessionId));
-
       let excludedCount = 0;
       const publicEvents: StoredVisitEvent[] = [];
+      const practiceMarkers: StoredVisitEvent[] = [];
+      const communityInputEvents: StoredVisitEvent[] = [];
       for (const ev of store.events) {
-        if (isExcludedEvent(ev)) {
+        const isExcludedHostOrSession =
+          isExcludedSourceHost(ev.referrerHost, true) ||
+          (Boolean(ev.sessionId) && excludedSessionIds.has(ev.sessionId));
+        if (isExcludedHostOrSession) {
           excludedCount += 1;
+          continue;
+        }
+        communityInputEvents.push(ev);
+        if (ev.path.startsWith(DZIKIR_INTERNAL_PREFIX)) {
+          excludedCount += 1;
+          practiceMarkers.push(ev);
         } else {
           publicEvents.push(ev);
         }
       }
 
+      const todayJakartaKey = getJakartaDateKey();
+      const localToday = computeCommunityStats(communityInputEvents, todayJakartaKey);
+      const misykatToday = await fetchMisykatCommunityStats(todayJakartaKey).catch(
+        () => ZERO_MISYKAT_STATS
+      );
+
       res.status(200).json({
         totalHits: Math.max(publicEvents.length, store.totalHits - excludedCount),
         events: publicEvents,
+        practiceMarkers,
+        practiceToday: {
+          dateKey: todayJakartaKey,
+          local: localToday,
+          misykat: misykatToday,
+        },
         excludeOwnerVisits: store.excludeOwnerVisits,
         usingEnvPasscode: passwordManagedOnlyByEnv,
         storageMode,

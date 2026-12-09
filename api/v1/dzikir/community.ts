@@ -115,14 +115,14 @@ function isNonProdCommunityWrite(req: ApiReqLike): boolean {
   return false;
 }
 
-interface ExternalMisykatStats {
+export interface ExternalMisykatStats {
   pagiDone: number;
   petangDone: number;
   activePagi: number;
   activePetang: number;
 }
 
-const ZERO_MISYKAT_STATS: ExternalMisykatStats = {
+export const ZERO_MISYKAT_STATS: ExternalMisykatStats = {
   pagiDone: 0,
   petangDone: 0,
   activePagi: 0,
@@ -421,7 +421,7 @@ async function recordDzikirDone(input: {
   eventsCache = null;
 }
 
-function getJakartaDateKey(date: Date = new Date()): string {
+export function getJakartaDateKey(date: Date = new Date()): string {
   try {
     return new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Asia/Jakarta',
@@ -439,7 +439,9 @@ function toSafeCount(val: unknown): number {
   return Number.isFinite(num) && num > 0 ? Math.round(num) : 0;
 }
 
-async function fetchMisykatCommunityStats(targetDateKey: string): Promise<ExternalMisykatStats> {
+export async function fetchMisykatCommunityStats(
+  targetDateKey: string
+): Promise<ExternalMisykatStats> {
   const todayJakarta = getJakartaDateKey();
   if (targetDateKey !== todayJakarta) {
     return ZERO_MISYKAT_STATS;
@@ -515,7 +517,7 @@ function combineCommunityStats(
   };
 }
 
-function computeCommunityStats(
+export function computeCommunityStats(
   events: StoredEvent[],
   targetDateKey: string,
   nowMs = Date.now()

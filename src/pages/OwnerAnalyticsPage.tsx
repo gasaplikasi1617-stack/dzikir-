@@ -1,5 +1,7 @@
 import {
+  BookOpen,
   CheckCheck,
+  Clock,
   Download,
   Eye,
   EyeOff,
@@ -8,9 +10,12 @@ import {
   Lock,
   LogIn,
   LogOut,
+  MoonStar,
   RefreshCw,
   ShieldCheck,
+  Sun,
   Trash2,
+  Users,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { AnalyticsErrorBoundary, useOwnerAuth } from '../components/OwnerAuthProvider';
@@ -109,11 +114,35 @@ function formatDuration(totalSeconds: number): string {
 }
 
 const OWNER_ARCHIVE_KEY = 'dz_owner_events_archive_v1';
+const OWNER_PRACTICE_MARKERS_KEY = 'dz_owner_practice_markers_v1';
+const OWNER_MISYKAT_DAILY_KEY = 'dz_owner_misykat_daily_v1';
 const MAX_ARCHIVE_EVENTS = 5000;
+const MIN_PRACTICE_READ_SEC = 120;
 
-function readOwnerArchive(): VisitEventRow[] {
+interface PracticeTodayPayload {
+  dateKey: string;
+  local: {
+    pagiDone: number;
+    petangDone: number;
+    activePagi: number;
+    activePetang: number;
+    quranDone: number;
+    quranActive: number;
+    quranMaxSec: number;
+  };
+  misykat: {
+    pagiDone: number;
+    petangDone: number;
+    activePagi: number;
+    activePetang: number;
+  };
+}
+
+type MisykatDailyMap = Record<string, { pagiDone: number; petangDone: number }>;
+
+function readArchiveList(key: string): VisitEventRow[] {
   try {
-    const raw = localStorage.getItem(OWNER_ARCHIVE_KEY);
+    const raw = localStorage.getItem(key);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed)
@@ -124,28 +153,67 @@ function readOwnerArchive(): VisitEventRow[] {
   }
 }
 
-function writeOwnerArchive(rows: VisitEventRow[]): void {
+function writeArchiveList(key: string, rows: VisitEventRow[], limit = MAX_ARCHIVE_EVENTS): void {
   try {
-    localStorage.setItem(OWNER_ARCHIVE_KEY, JSON.stringify(rows.slice(0, MAX_ARCHIVE_EVENTS)));
+    localStorage.setItem(key, JSON.stringify(rows.slice(0, limit)));
   } catch {
     try {
-      localStorage.setItem(OWNER_ARCHIVE_KEY, JSON.stringify(rows.slice(0, 2000)));
+      localStorage.setItem(key, JSON.stringify(rows.slice(0, Math.min(limit, 2000))));
     } catch {
       // ignore storage quota errors
     }
   }
 }
 
+function readMisykatDailyArchive(): MisykatDailyMap {
+  try {
+    const raw = localStorage.getItem(OWNER_MISYKAT_DAILY_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as MisykatDailyMap) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveMisykatDailySnapshot(
+  dateKey: string,
+  misykat: PracticeTodayPayload['misykat']
+): MisykatDailyMap {
+  const prev = readMisykatDailyArchive();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
+    const existing = prev[dateKey];
+    prev[dateKey] = {
+      pagiDone: Math.max(existing?.pagiDone ?? 0, misykat.pagiDone ?? 0),
+      petangDone: Math.max(existing?.petangDone ?? 0, misykat.petangDone ?? 0),
+    };
+  }
+  const trimmedKeys = Object.keys(prev).sort().slice(-90);
+  const next: MisykatDailyMap = Object.fromEntries(trimmedKeys.map((k) => [k, prev[k]]));
+  try {
+    localStorage.setItem(OWNER_MISYKAT_DAILY_KEY, JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+  return next;
+}
+
 function clearOwnerArchive(): void {
   try {
     localStorage.removeItem(OWNER_ARCHIVE_KEY);
+    localStorage.removeItem(OWNER_PRACTICE_MARKERS_KEY);
+    localStorage.removeItem(OWNER_MISYKAT_DAILY_KEY);
   } catch {
     // ignore
   }
 }
 
-function mergeEventsWithArchive(serverEvents: VisitEventRow[]): VisitEventRow[] {
-  const archived = readOwnerArchive();
+function mergeEventsIntoArchiveKey(
+  key: string,
+  serverEvents: VisitEventRow[],
+  limit = MAX_ARCHIVE_EVENTS
+): VisitEventRow[] {
+  const archived = readArchiveList(key);
   const byId = new Map<string, VisitEventRow>();
   for (const ev of archived) {
     byId.set(ev.id, ev);
@@ -169,9 +237,29 @@ function mergeEventsWithArchive(serverEvents: VisitEventRow[]): VisitEventRow[] 
   }
   const merged = Array.from(byId.values())
     .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0))
-    .slice(0, MAX_ARCHIVE_EVENTS);
-  writeOwnerArchive(merged);
+    .slice(0, limit);
+  writeArchiveList(key, merged, limit);
   return merged;
+}
+
+function mergeEventsWithArchive(serverEvents: VisitEventRow[]): VisitEventRow[] {
+  return mergeEventsIntoArchiveKey(OWNER_ARCHIVE_KEY, serverEvents, MAX_ARCHIVE_EVENTS);
+}
+
+function getDateKeyShift(baseDateKey: string, deltaDays: number): string {
+  const [y, m, d] = baseDateKey.split('-').map(Number);
+  const dt = new Date(y, (m || 1) - 1, d || 1);
+  dt.setDate(dt.getDate() + deltaDays);
+  return getLocalDateKey(dt);
+}
+
+function formatDayMonthShort(dateKey: string): string {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  if (!y || !m || !d) return dateKey;
+  return new Date(y, m - 1, d).toLocaleDateString('id-ID', {
+    day: '2-digit',
+    month: 'short',
+  });
 }
 
 function OwnerAnalyticsInner() {
@@ -201,6 +289,14 @@ function OwnerAnalyticsInner() {
   // Dashboard state
   const [totalServerHits, setTotalServerHits] = useState<number>(0);
   const [events, setEvents] = useState<VisitEventRow[]>([]);
+  const [practiceMarkers, setPracticeMarkers] = useState<VisitEventRow[]>(() =>
+    readArchiveList(OWNER_PRACTICE_MARKERS_KEY)
+  );
+  const [practiceToday, setPracticeToday] = useState<PracticeTodayPayload | null>(null);
+  const [misykatDailyMap, setMisykatDailyMap] = useState<MisykatDailyMap>(() =>
+    readMisykatDailyArchive()
+  );
+  const [recapPeriod, setRecapPeriod] = useState<'daily' | 'weekly'>('daily');
   const [loadingData, setLoadingData] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [range, setRange] = useState<RangeFilter>('7d');
@@ -238,13 +334,28 @@ function OwnerAnalyticsInner() {
         const data = (await res.json()) as {
           totalHits?: number;
           events?: VisitEventRow[];
+          practiceMarkers?: VisitEventRow[];
+          practiceToday?: PracticeTodayPayload;
           excludeOwnerVisits?: boolean;
         };
         const incomingEvents = Array.isArray(data.events) ? data.events : [];
         const mergedEvents = mergeEventsWithArchive(incomingEvents);
+        const incomingMarkers = Array.isArray(data.practiceMarkers) ? data.practiceMarkers : [];
+        const mergedMarkers = mergeEventsIntoArchiveKey(
+          OWNER_PRACTICE_MARKERS_KEY,
+          incomingMarkers,
+          3000
+        );
         const serverTotal = typeof data.totalHits === 'number' ? data.totalHits : 0;
         setTotalServerHits(Math.max(serverTotal, mergedEvents.length));
         setEvents(mergedEvents);
+        setPracticeMarkers(mergedMarkers);
+        if (data.practiceToday) {
+          setPracticeToday(data.practiceToday);
+          setMisykatDailyMap(
+            saveMisykatDailySnapshot(data.practiceToday.dateKey, data.practiceToday.misykat)
+          );
+        }
         setNowDayStamp(getLocalDateKey(new Date()));
         if (typeof data.excludeOwnerVisits === 'boolean') {
           setExcludeOwnerVisits(data.excludeOwnerVisits);
@@ -262,6 +373,8 @@ function OwnerAnalyticsInner() {
   useEffect(() => {
     if (!isAuthReady || !isOwner || !token) {
       setEvents([]);
+      setPracticeMarkers([]);
+      setPracticeToday(null);
       setTotalServerHits(0);
       return;
     }
@@ -531,6 +644,210 @@ function OwnerAnalyticsInner() {
       topReferrers,
     };
   }, [events, filteredEvents, range, todayKey, yesterdayKey]);
+
+  const practiceRecap = useMemo(() => {
+    type DayAccumulator = {
+      quranDoneVisitors: Set<string>;
+      pagiDoneVisitors: Set<string>;
+      petangDoneVisitors: Set<string>;
+      quranSecByVisitor: Map<string, number>;
+      pagiSecByVisitor: Map<string, number>;
+      petangSecByVisitor: Map<string, number>;
+    };
+
+    const byDate = new Map<string, DayAccumulator>();
+    const ensureDay = (dk: string): DayAccumulator => {
+      let row = byDate.get(dk);
+      if (!row) {
+        row = {
+          quranDoneVisitors: new Set(),
+          pagiDoneVisitors: new Set(),
+          petangDoneVisitors: new Set(),
+          quranSecByVisitor: new Map(),
+          pagiSecByVisitor: new Map(),
+          petangSecByVisitor: new Map(),
+        };
+        byDate.set(dk, row);
+      }
+      return row;
+    };
+
+    const allPracticeSource = [...events, ...practiceMarkers];
+    for (const ev of allPracticeSource) {
+      if (!ev?.visitorId) continue;
+      const dk = /^\d{4}-\d{2}-\d{2}$/.test(ev.dateKey) ? ev.dateKey : getEventDateKey(ev);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dk)) continue;
+      const acc = ensureDay(dk);
+      const dur = Math.max(0, Math.round(Number(ev.durationSec ?? 0)) || 0);
+      if (ev.path === '/_dzikir/pagi-done') {
+        acc.pagiDoneVisitors.add(ev.visitorId);
+      } else if (ev.path === '/_dzikir/petang-done') {
+        acc.petangDoneVisitors.add(ev.visitorId);
+      } else if (ev.path === '/_dzikir/quran-done') {
+        acc.quranDoneVisitors.add(ev.visitorId);
+      } else if (ev.path === '/dzikir/pagi' || ev.path === '/dzikir/pagi/video') {
+        acc.pagiSecByVisitor.set(ev.visitorId, (acc.pagiSecByVisitor.get(ev.visitorId) ?? 0) + dur);
+      } else if (ev.path === '/dzikir/petang' || ev.path === '/dzikir/petang/video') {
+        acc.petangSecByVisitor.set(ev.visitorId, (acc.petangSecByVisitor.get(ev.visitorId) ?? 0) + dur);
+      } else if (ev.path.startsWith('/alquran/') && ev.path.length > '/alquran/'.length) {
+        acc.quranSecByVisitor.set(ev.visitorId, (acc.quranSecByVisitor.get(ev.visitorId) ?? 0) + dur);
+      }
+    }
+
+    const computeDaySummary = (dk: string) => {
+      const acc = byDate.get(dk);
+      const quranVisitors = new Set<string>(acc?.quranDoneVisitors ?? []);
+      let quranMaxSec = 0;
+      if (acc) {
+        for (const [vid, sec] of acc.quranSecByVisitor.entries()) {
+          if (sec > quranMaxSec) quranMaxSec = sec;
+          if (sec >= MIN_PRACTICE_READ_SEC) quranVisitors.add(vid);
+        }
+        if (acc.quranDoneVisitors.size > 0 && quranMaxSec < MIN_PRACTICE_READ_SEC) {
+          quranMaxSec = MIN_PRACTICE_READ_SEC;
+        }
+      }
+
+      const pagiVisitors = new Set<string>(acc?.pagiDoneVisitors ?? []);
+      if (acc) {
+        for (const [vid, sec] of acc.pagiSecByVisitor.entries()) {
+          if (sec >= MIN_PRACTICE_READ_SEC) pagiVisitors.add(vid);
+        }
+      }
+
+      const petangVisitors = new Set<string>(acc?.petangDoneVisitors ?? []);
+      if (acc) {
+        for (const [vid, sec] of acc.petangSecByVisitor.entries()) {
+          if (sec >= MIN_PRACTICE_READ_SEC) petangVisitors.add(vid);
+        }
+      }
+
+      let serverQuran = quranVisitors.size;
+      let serverPagi = pagiVisitors.size;
+      let serverPetang = petangVisitors.size;
+      if (practiceToday && practiceToday.dateKey === dk) {
+        serverQuran = practiceToday.local.quranDone;
+        serverPagi = practiceToday.local.pagiDone;
+        serverPetang = practiceToday.local.petangDone;
+        quranMaxSec = Math.max(quranMaxSec, practiceToday.local.quranMaxSec);
+      }
+
+      const misykatSnap =
+        practiceToday && practiceToday.dateKey === dk
+          ? practiceToday.misykat
+          : misykatDailyMap[dk];
+      const misykatPagi = misykatSnap?.pagiDone ?? 0;
+      const misykatPetang = misykatSnap?.petangDone ?? 0;
+
+      return {
+        dateKey: dk,
+        quranVisitors,
+        pagiVisitors,
+        petangVisitors,
+        serverQuran,
+        serverPagi,
+        serverPetang,
+        misykatPagi,
+        misykatPetang,
+        totalPagi: serverPagi + misykatPagi,
+        totalPetang: serverPetang + misykatPetang,
+        quranMaxSec,
+      };
+    };
+
+    const dailySpan = range === '30d' || range === 'all' ? 14 : 7;
+    const dailyRows = Array.from({ length: dailySpan }, (_, idx) => {
+      const dk = getDateKeyOffset(idx);
+      const s = computeDaySummary(dk);
+      const label =
+        idx === 0 ? 'Hari Ini' : idx === 1 ? 'Kemarin' : formatShortDate(dk);
+      return { ...s, label };
+    });
+
+    // Weekly breakdown (Monday - Sunday) for last 4 weeks
+    const [ty, tm, td] = todayKey.split('-').map(Number);
+    const todayDate = new Date(ty, (tm || 1) - 1, td || 1);
+    const dayOfWeekMon0 = (todayDate.getDay() + 6) % 7;
+    const currentWeekStart = getDateKeyShift(todayKey, -dayOfWeekMon0);
+
+    const weeklyRows = Array.from({ length: 4 }, (_, wIdx) => {
+      const startKey = getDateKeyShift(currentWeekStart, -wIdx * 7);
+      const endKey = getDateKeyShift(startKey, 6);
+      const quranUniqueSet = new Set<string>();
+      const pagiUniqueSet = new Set<string>();
+      const petangUniqueSet = new Set<string>();
+      let quranDays = 0;
+      let pagiServerDays = 0;
+      let petangServerDays = 0;
+      let pagiMisykatDays = 0;
+      let petangMisykatDays = 0;
+      let quranMaxSec = 0;
+
+      for (let d = 0; d < 7; d++) {
+        const dk = getDateKeyShift(startKey, d);
+        if (dk > todayKey) continue;
+        const s = computeDaySummary(dk);
+        for (const vid of s.quranVisitors) quranUniqueSet.add(vid);
+        for (const vid of s.pagiVisitors) pagiUniqueSet.add(vid);
+        for (const vid of s.petangVisitors) petangUniqueSet.add(vid);
+        quranDays += s.serverQuran;
+        pagiServerDays += s.serverPagi;
+        petangServerDays += s.serverPetang;
+        pagiMisykatDays += s.misykatPagi;
+        petangMisykatDays += s.misykatPetang;
+        if (s.quranMaxSec > quranMaxSec) quranMaxSec = s.quranMaxSec;
+      }
+
+      const label =
+        wIdx === 0 ? 'Minggu Ini' : wIdx === 1 ? 'Minggu Lalu' : `${wIdx} Minggu Lalu`;
+      const rangeLabel = `${formatDayMonthShort(startKey)} – ${formatDayMonthShort(endKey)}`;
+
+      return {
+        startKey,
+        endKey,
+        label,
+        rangeLabel,
+        quranUnique: Math.max(quranUniqueSet.size, wIdx === 0 && quranDays > 0 ? 1 : 0),
+        quranDays,
+        quranMaxSec,
+        pagiServerUnique: Math.max(pagiUniqueSet.size, wIdx === 0 && pagiServerDays > 0 ? 1 : 0),
+        pagiServerDays,
+        pagiMisykatDays,
+        pagiTotalDays: pagiServerDays + pagiMisykatDays,
+        petangServerUnique: Math.max(
+          petangUniqueSet.size,
+          wIdx === 0 && petangServerDays > 0 ? 1 : 0
+        ),
+        petangServerDays,
+        petangMisykatDays,
+        petangTotalDays: petangServerDays + petangMisykatDays,
+      };
+    });
+
+    const todayRow = computeDaySummary(todayKey);
+    const liveLocal = practiceToday?.local ?? {
+      pagiDone: todayRow.serverPagi,
+      petangDone: todayRow.serverPetang,
+      activePagi: 0,
+      activePetang: 0,
+      quranDone: todayRow.serverQuran,
+      quranActive: 0,
+      quranMaxSec: todayRow.quranMaxSec,
+    };
+    const liveMisykat = practiceToday?.misykat ?? {
+      pagiDone: todayRow.misykatPagi,
+      petangDone: todayRow.misykatPetang,
+      activePagi: 0,
+      activePetang: 0,
+    };
+
+    return {
+      liveLocal,
+      liveMisykat,
+      dailyRows,
+      weeklyRows,
+    };
+  }, [events, practiceMarkers, practiceToday, misykatDailyMap, range, todayKey]);
 
   const toggleExcludeOwner = async () => {
     if (!token || savingSettings) return;
@@ -975,6 +1292,276 @@ function OwnerAnalyticsInner() {
             </div>
           </div>
         )}
+      </div>
+
+      {/* 3c. Rekapitulasi Pengguna Ibadah (Al-Qur'an, Dzikir Pagi & Petang) */}
+      <div className="rounded-2xl bg-white p-4 shadow-sm">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <p className="text-sm font-extrabold" style={{ color: NAVY }}>
+              Rekap Pengguna Ibadah
+            </p>
+            <p className="mt-0.5 text-[11px] text-gray-500">
+              Server sendiri &amp; API Misykat · min. 2 menit baca/dengar
+            </p>
+          </div>
+          <span
+            className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-bold"
+            style={{ backgroundColor: `${GOLD}26`, color: NAVY }}
+          >
+            <Users size={12} strokeWidth={1.75} />
+            Hari Ini
+          </span>
+        </div>
+
+        {/* Ringkasan Hari Ini */}
+        <div className="mt-3 space-y-2.5">
+          {/* Baca Al-Qur'an */}
+          <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <BookOpen size={16} strokeWidth={1.75} style={{ color: '#059669' }} />
+                <span className="text-xs font-extrabold" style={{ color: NAVY }}>
+                  Baca Al-Qur’an
+                </span>
+              </div>
+              <span className="rounded-md bg-white px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                Server Aplikasi
+              </span>
+            </div>
+            <div className="mt-2 grid grid-cols-3 gap-2">
+              <div className="rounded-lg bg-white px-2.5 py-1.5 text-center">
+                <p className="text-[10px] font-semibold text-gray-500">Selesai / ≥2m</p>
+                <p className="mt-0.5 text-base font-black tabular-nums" style={{ color: '#059669' }}>
+                  {practiceRecap.liveLocal.quranDone.toLocaleString('id-ID')}
+                </p>
+              </div>
+              <div className="rounded-lg bg-white px-2.5 py-1.5 text-center">
+                <p className="text-[10px] font-semibold text-gray-500">Sedang Baca</p>
+                <p className="mt-0.5 flex items-center justify-center gap-1 text-base font-black tabular-nums" style={{ color: NAVY }}>
+                  {practiceRecap.liveLocal.quranActive > 0 && (
+                    <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+                  )}
+                  {practiceRecap.liveLocal.quranActive.toLocaleString('id-ID')}
+                </p>
+              </div>
+              <div className="rounded-lg bg-white px-2.5 py-1.5 text-center">
+                <p className="text-[10px] font-semibold text-gray-500">Terlama</p>
+                <p className="mt-0.5 flex items-center justify-center gap-1 text-xs font-black tabular-nums" style={{ color: NAVY }}>
+                  <Clock size={12} strokeWidth={1.75} className="text-amber-600" />
+                  {practiceRecap.liveLocal.quranMaxSec > 0
+                    ? formatDuration(practiceRecap.liveLocal.quranMaxSec)
+                    : '-'}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Dzikir Pagi & Petang: Server Sendiri + Misykat */}
+          <div className="grid grid-cols-2 gap-2.5">
+            {[
+              {
+                label: 'Dzikir Pagi',
+                icon: <Sun size={15} strokeWidth={1.75} style={{ color: '#D97706' }} />,
+                serverDone: practiceRecap.liveLocal.pagiDone,
+                serverActive: practiceRecap.liveLocal.activePagi,
+                misykatDone: practiceRecap.liveMisykat.pagiDone,
+                misykatActive: practiceRecap.liveMisykat.activePagi,
+              },
+              {
+                label: 'Dzikir Petang',
+                icon: <MoonStar size={15} strokeWidth={1.75} style={{ color: NAVY }} />,
+                serverDone: practiceRecap.liveLocal.petangDone,
+                serverActive: practiceRecap.liveLocal.activePetang,
+                misykatDone: practiceRecap.liveMisykat.petangDone,
+                misykatActive: practiceRecap.liveMisykat.activePetang,
+              },
+            ].map((dz) => {
+              const totalDone = dz.serverDone + dz.misykatDone;
+              const totalActive = dz.serverActive + dz.misykatActive;
+              return (
+                <div
+                  key={dz.label}
+                  className="rounded-xl border border-gray-100 bg-gray-50/80 p-3"
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="flex items-center gap-1.5 text-xs font-extrabold" style={{ color: NAVY }}>
+                      {dz.icon}
+                      {dz.label}
+                    </span>
+                    {totalActive > 0 && (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 tabular-nums">
+                        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                        {totalActive}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1.5 text-2xl font-black leading-tight tabular-nums" style={{ color: NAVY }}>
+                    {totalDone.toLocaleString('id-ID')}{' '}
+                    <span className="text-[11px] font-semibold text-gray-500">org</span>
+                  </p>
+                  <div className="mt-2 space-y-1 border-t border-gray-200/70 pt-1.5 text-[11px]">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-gray-500">Server sendiri</span>
+                      <span className="font-bold tabular-nums text-gray-800">
+                        {dz.serverDone}
+                        {dz.serverActive > 0 ? ` (+${dz.serverActive})` : ''}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-gray-500">API Misykat</span>
+                      <span className="font-bold tabular-nums text-emerald-700">
+                        {dz.misykatDone}
+                        {dz.misykatActive > 0 ? ` (+${dz.misykatActive})` : ''}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Toggle Rekap Harian vs Mingguan */}
+        <div className="mt-4 border-t border-gray-100 pt-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-extrabold text-gray-700">
+              {recapPeriod === 'daily'
+                ? `Rincian Harian (${practiceRecap.dailyRows.length} hari)`
+                : 'Rincian Mingguan (4 minggu)'}
+            </p>
+            <div
+              className="grid grid-cols-2 gap-1 rounded-lg bg-gray-100 p-0.5"
+              role="tablist"
+              aria-label="Pilih rekap harian atau mingguan"
+            >
+              {[
+                { id: 'daily' as const, label: 'Harian' },
+                { id: 'weekly' as const, label: 'Mingguan' },
+              ].map((tab) => {
+                const active = recapPeriod === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setRecapPeriod(tab.id)}
+                    className="min-h-[32px] rounded-md px-3 text-[11px] font-bold transition-colors"
+                    style={
+                      active
+                        ? { backgroundColor: NAVY, color: '#FFFFFF' }
+                        : { color: '#4B5563' }
+                    }
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {recapPeriod === 'daily' ? (
+            <div className="mt-2.5 divide-y divide-gray-100">
+              {practiceRecap.dailyRows.map((row, idx) => (
+                <div key={row.dateKey} className="py-2.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span
+                      className="font-extrabold"
+                      style={{ color: idx === 0 ? '#059669' : NAVY }}
+                    >
+                      {row.label}
+                    </span>
+                    <span className="text-[10px] font-semibold tabular-nums text-gray-400">
+                      {row.dateKey}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 grid grid-cols-3 gap-1.5 text-[11px]">
+                    <div className="rounded-lg bg-emerald-50/70 px-2 py-1.5">
+                      <p className="text-[10px] font-semibold text-gray-500">Al-Qur’an</p>
+                      <p className="font-black tabular-nums text-emerald-700">
+                        {row.serverQuran} org
+                      </p>
+                      <p className="text-[9.5px] tabular-nums text-gray-500">
+                        {row.quranMaxSec > 0 ? `Max ${formatDuration(row.quranMaxSec)}` : 'Server'}
+                      </p>
+                    </div>
+                    <div className="rounded-lg bg-gray-50 px-2 py-1.5">
+                      <p className="text-[10px] font-semibold text-gray-500">Dzikir Pagi</p>
+                      <p className="font-black tabular-nums" style={{ color: NAVY }}>
+                        {row.totalPagi} org
+                      </p>
+                      <p className="text-[9.5px] tabular-nums text-gray-500">
+                        Srv {row.serverPagi} · Msk {row.misykatPagi}
+                      </p>
+                    </div>
+                    <div className="rounded-lg bg-gray-50 px-2 py-1.5">
+                      <p className="text-[10px] font-semibold text-gray-500">Dzikir Petang</p>
+                      <p className="font-black tabular-nums" style={{ color: NAVY }}>
+                        {row.totalPetang} org
+                      </p>
+                      <p className="text-[9.5px] tabular-nums text-gray-500">
+                        Srv {row.serverPetang} · Msk {row.misykatPetang}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="mt-2.5 divide-y divide-gray-100">
+              {practiceRecap.weeklyRows.map((wk, idx) => (
+                <div key={wk.startKey} className="py-2.5">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span
+                      className="font-extrabold"
+                      style={{ color: idx === 0 ? '#059669' : NAVY }}
+                    >
+                      {wk.label}
+                    </span>
+                    <span className="text-[10px] font-semibold tabular-nums text-gray-500">
+                      {wk.rangeLabel}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 grid grid-cols-3 gap-1.5 text-[11px]">
+                    <div className="rounded-lg bg-emerald-50/70 px-2 py-1.5">
+                      <p className="text-[10px] font-semibold text-gray-500">Al-Qur’an</p>
+                      <p className="font-black tabular-nums text-emerald-700">
+                        {wk.quranUnique} org
+                      </p>
+                      <p className="text-[9.5px] tabular-nums text-gray-500">
+                        {wk.quranDays} sesi ·{' '}
+                        {wk.quranMaxSec > 0 ? formatDuration(wk.quranMaxSec) : '-'}
+                      </p>
+                    </div>
+                    <div className="rounded-lg bg-gray-50 px-2 py-1.5">
+                      <p className="text-[10px] font-semibold text-gray-500">Dzikir Pagi</p>
+                      <p className="font-black tabular-nums" style={{ color: NAVY }}>
+                        {wk.pagiTotalDays}x
+                      </p>
+                      <p className="text-[9.5px] tabular-nums text-gray-500">
+                        Srv {wk.pagiServerDays} ({wk.pagiServerUnique} org) · Msk {wk.pagiMisykatDays}
+                      </p>
+                    </div>
+                    <div className="rounded-lg bg-gray-50 px-2 py-1.5">
+                      <p className="text-[10px] font-semibold text-gray-500">Dzikir Petang</p>
+                      <p className="font-black tabular-nums" style={{ color: NAVY }}>
+                        {wk.petangTotalDays}x
+                      </p>
+                      <p className="text-[9.5px] tabular-nums text-gray-500">
+                        Srv {wk.petangServerDays} ({wk.petangServerUnique} org) · Msk {wk.petangMisykatDays}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <p className="mt-2 text-[10px] leading-relaxed text-gray-400">
+            Ket: Srv = database server aplikasi ini, Msk = API eksternal Misykat (tersimpan otomatis per hari setiap dasbor Owner dibuka).
+          </p>
+        </div>
       </div>
 
       {/* 4. Grafik Tren Kunjungan Harian */}
