@@ -1370,7 +1370,7 @@ function OwnerAnalyticsInner() {
                   Rekap Pengguna Ibadah
                 </p>
                 <p className="text-[11px] font-medium text-white/80">
-                  Min. 2 menit baca/dengar · Server 1 &amp; Server 2
+                  Server 1 &amp; Server 2
                 </p>
               </div>
             </div>
@@ -1441,12 +1441,10 @@ function OwnerAnalyticsInner() {
             {[
               {
                 label: 'Dzikir Pagi',
-                subtitle: 'Pembaca & pendengar pagi ini',
                 icon: <Sun size={16} strokeWidth={2} />,
                 iconBg: 'linear-gradient(135deg, #F59E0B 0%, #EA580C 100%)',
                 cardGradient: 'linear-gradient(135deg, #FFFBEB 0%, #FFF7ED 55%, #FFFFFF 100%)',
                 borderClass: 'border-amber-200/90',
-                accentColor: '#B45309',
                 server1Done: practiceRecap.liveLocal.pagiDone,
                 server1Active: practiceRecap.liveLocal.activePagi,
                 server2Done: practiceRecap.liveMisykat.pagiDone,
@@ -1454,12 +1452,10 @@ function OwnerAnalyticsInner() {
               },
               {
                 label: 'Dzikir Petang',
-                subtitle: 'Pembaca & pendengar petang ini',
                 icon: <MoonStar size={16} strokeWidth={2} />,
                 iconBg: 'linear-gradient(135deg, #4338CA 0%, #1E3A5F 100%)',
                 cardGradient: 'linear-gradient(135deg, #EEF2FF 0%, #F1F5F9 55%, #FFFFFF 100%)',
                 borderClass: 'border-indigo-200/90',
-                accentColor: '#3730A3',
                 server1Done: practiceRecap.liveLocal.petangDone,
                 server1Active: practiceRecap.liveLocal.activePetang,
                 server2Done: practiceRecap.liveMisykat.petangDone,
@@ -1484,21 +1480,16 @@ function OwnerAnalyticsInner() {
                       >
                         {dz.icon}
                       </span>
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-xs font-black" style={{ color: NAVY }}>
-                            {dz.label}
-                          </span>
-                          {totalActive > 0 && (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800 tabular-nums">
-                              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-600" />
-                              {totalActive} aktif
-                            </span>
-                          )}
-                        </div>
-                        <span className="block text-[10px] font-semibold" style={{ color: dz.accentColor }}>
-                          {dz.subtitle}
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-black" style={{ color: NAVY }}>
+                          {dz.label}
                         </span>
+                        {totalActive > 0 && (
+                          <span className="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800 tabular-nums">
+                            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-600" />
+                            {totalActive} aktif
+                          </span>
+                        )}
                       </div>
                     </div>
                     <div className="rounded-xl bg-white/90 px-2.5 py-1 text-right shadow-2xs border border-white">
