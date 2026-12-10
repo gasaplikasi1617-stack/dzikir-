@@ -75,6 +75,7 @@ import {
   getQuranReminderSettings,
   subscribeQuranState,
 } from '../utils/quranStorage';
+import { getJavaneseDateInfo } from '../utils/javaneseCalendar';
 import { getDayFastingInfo, getNextSunnahFast } from '../utils/sunnahFasting';
 
 const FULL_DATE_FMT = new Intl.DateTimeFormat('id-ID', {
@@ -217,6 +218,7 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
   };
 
   const isToday = toDateKey(selectedDate) === toDateKey(new Date());
+  const selectedJawa = useMemo(() => getJavaneseDateInfo(selectedDate), [selectedDate]);
 
   const handlePastToggle = (kind: DzikirKind, done: boolean) => {
     togglePastDateDzikir(toDateKey(selectedDate), kind, done);
@@ -491,7 +493,7 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
                 <button
                   type="button"
                   onClick={() => shiftDate(-1)}
-                  className="flex h-10 w-10 items-center justify-center rounded-lg bg-white shadow-sm"
+                  className="flex min-h-[44px] w-11 items-center justify-center rounded-lg bg-white shadow-sm"
                   aria-label="Hari sebelumnya"
                 >
                   <ChevronLeft size={20} strokeWidth={1.75} className="text-gray-700" />
@@ -499,23 +501,35 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
                 <button
                   type="button"
                   onClick={() => setShowDatePicker(true)}
-                  className="relative flex h-10 flex-1 items-center justify-center rounded-lg bg-white px-4 shadow-sm active:scale-95"
+                  aria-label="Buka Kalender Jawa"
+                  className="flex min-h-[44px] flex-1 items-center justify-between gap-2 rounded-lg bg-white px-3.5 shadow-sm active:scale-95"
                   style={{ transition: 'transform 150ms ease-in-out' }}
                 >
                   <Calendar
                     size={17}
                     strokeWidth={1.75}
-                    className="absolute left-4 text-gray-700"
+                    className="shrink-0 text-gray-700"
                   />
-                  <span className="text-sm font-semibold text-gray-800">
-                    {isToday ? 'HARI INI' : FULL_DATE_FMT.format(selectedDate)}
+                  <span className="min-w-0 flex-1 truncate text-center text-sm font-semibold text-gray-800">
+                    {isToday
+                      ? `HARI INI · ${selectedJawa.weton}`
+                      : `${selectedJawa.weton}, ${selectedDate.toLocaleDateString('id-ID', {
+                          day: 'numeric',
+                          month: 'short',
+                          year: 'numeric',
+                        })}`}
                   </span>
+                  <span
+                    className="h-3 w-3 shrink-0 rounded-[4px]"
+                    style={{ backgroundColor: selectedJawa.theme.bg }}
+                    title={`Pasaran ${selectedJawa.pasaran}`}
+                  />
                 </button>
                 <button
                   type="button"
                   onClick={() => shiftDate(1)}
                   disabled={isToday}
-                  className="flex h-10 w-10 items-center justify-center rounded-lg shadow-sm disabled:bg-gray-200"
+                  className="flex min-h-[44px] w-11 items-center justify-center rounded-lg shadow-sm disabled:bg-gray-200"
                   style={{ backgroundColor: isToday ? undefined : '#fff' }}
                   aria-label="Hari berikutnya"
                 >
@@ -538,10 +552,17 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
                       Dzikir Pagi & Petang {isToday ? 'hari ini' : ''}
                     </p>
                     <p className="flex items-baseline gap-2">
-                      <span className="text-3xl font-black leading-tight">{totalPct}%</span>
-                      <span className="truncate text-[11px] text-white/60">
+                      <span className="text-3xl font-black leading-tight tabular-nums">{totalPct}%</span>
+                      <span className="truncate text-[11px] text-white/70">
                         {FULL_DATE_FMT.format(selectedDate)}
                       </span>
+                    </p>
+                    <p className="mt-1 truncate text-[11px] font-medium text-white/80 tabular-nums">
+                      {selectedJawa.weton}
+                      <span aria-hidden="true"> · </span>
+                      {selectedJawa.formattedDate}
+                      <span aria-hidden="true"> · </span>
+                      Wuku {selectedJawa.wuku} (Neptu {selectedJawa.neptu})
                     </p>
                   </div>
                   {streakStats.current > 0 && (
@@ -1326,6 +1347,7 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
       {showDatePicker && (
         <DatePickerSheet
           selected={selectedDate}
+          subtitle="Kalender Jawa"
           onClose={() => setShowDatePicker(false)}
           onApply={(d) => {
             setSelectedDate(d);
