@@ -4,12 +4,14 @@ export interface PasaranTheme {
   name: PasaranName;
   neptu: number;
   bg: string;
+  border: string;
   text: string;
   subtext: string;
-  legendLabel: string;
+  accent: string;
 }
 
 export interface JavaneseDateInfo {
+  dayIndex: number;
   dayName: string;
   pasaran: PasaranName;
   weton: string;
@@ -24,52 +26,77 @@ export interface JavaneseDateInfo {
   theme: PasaranTheme;
 }
 
-const DAY_NAMES = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'] as const;
+export interface WetonReminderConfig {
+  enabled: boolean;
+  dayIndex: number; // 0=Minggu .. 6=Sabtu
+  pasaran: PasaranName;
+  notifyBeforeDays: 0 | 1 | 3;
+  updatedAt: number;
+}
+
+export const JAVANESE_DAY_NAMES = [
+  'Minggu',
+  'Senin',
+  'Selasa',
+  'Rabu',
+  'Kamis',
+  'Jumat',
+  'Sabtu',
+] as const;
+
+export const JAVANESE_DAY_SHORT = ['Ahd', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'] as const;
+
 const DAY_NEPTU = [5, 4, 3, 7, 8, 6, 9] as const;
 
 // Urutan Pancawara (Pasaran)
 const PASARAN_LIST: PasaranName[] = ['Legi', 'Pahing', 'Pon', 'Wage', 'Kliwon'];
 
+// Palet warna cerah modern (soft luminous wash + accent tegas, tidak ngeblok gelap)
 export const PASARAN_THEMES: Record<PasaranName, PasaranTheme> = {
   Legi: {
     name: 'Legi',
     neptu: 5,
-    bg: '#0369A1',
-    text: '#FFFFFF',
-    subtext: 'rgba(255,255,255,0.88)',
-    legendLabel: 'Biru Safir',
+    bg: '#EFF6FF',
+    border: '#BFDBFE',
+    text: '#1E3A8A',
+    subtext: '#0284C7',
+    accent: '#0EA5E9',
   },
   Pahing: {
     name: 'Pahing',
     neptu: 9,
-    bg: '#BE123C',
-    text: '#FFFFFF',
-    subtext: 'rgba(255,255,255,0.88)',
-    legendLabel: 'Merah Delima',
+    bg: '#FFF1F2',
+    border: '#FECDD3',
+    text: '#9F1239',
+    subtext: '#E11D48',
+    accent: '#F43F5E',
   },
   Pon: {
     name: 'Pon',
     neptu: 7,
-    bg: '#FACC15',
-    text: '#0F233D',
-    subtext: 'rgba(15,35,61,0.82)',
-    legendLabel: 'Kuning Emas',
+    bg: '#FEFCE8',
+    border: '#FDE047',
+    text: '#854D0E',
+    subtext: '#B45309',
+    accent: '#EAB308',
   },
   Wage: {
     name: 'Wage',
     neptu: 4,
-    bg: '#4338CA',
-    text: '#FFFFFF',
-    subtext: 'rgba(255,255,255,0.88)',
-    legendLabel: 'Ungu Indigo',
+    bg: '#F5F3FF',
+    border: '#DDD6FE',
+    text: '#4C1D95',
+    subtext: '#6D28D9',
+    accent: '#8B5CF6',
   },
   Kliwon: {
     name: 'Kliwon',
     neptu: 8,
-    bg: '#047857',
-    text: '#FFFFFF',
-    subtext: 'rgba(255,255,255,0.88)',
-    legendLabel: 'Hijau Zamrud',
+    bg: '#ECFDF5',
+    border: '#A7F3D0',
+    text: '#065F46',
+    subtext: '#059669',
+    accent: '#10B981',
   },
 };
 
@@ -136,6 +163,9 @@ const WUKU_GUMBREG_START_UTC_DAYS = Math.floor(Date.UTC(2026, 11, 6) / MS_PER_DA
 const ASAPON_EPOCH_YEAR = 1867;
 const ASAPON_EPOCH_UTC_DAYS = Math.floor(Date.UTC(1936, 2, 24) / MS_PER_DAY);
 
+const WETON_STORAGE_KEY = 'dz_weton_reminder_v1';
+const wetonListeners = new Set<() => void>();
+
 function mod(n: number, m: number): number {
   return ((n % m) + m) % m;
 }
@@ -199,7 +229,7 @@ function computeSultanAgungDate(utcDays: number): {
 export function getJavaneseDateInfo(date: Date = new Date()): JavaneseDateInfo {
   const utcDays = Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / MS_PER_DAY);
   const dow = date.getDay();
-  const dayName = DAY_NAMES[dow];
+  const dayName = JAVANESE_DAY_NAMES[dow];
 
   const pasaranIdx = mod(utcDays - PASARAN_EPOCH_UTC_DAYS, 5);
   const pasaran = PASARAN_LIST[pasaranIdx];
@@ -213,6 +243,7 @@ export function getJavaneseDateInfo(date: Date = new Date()): JavaneseDateInfo {
   const jCal = computeSultanAgungDate(utcDays);
 
   return {
+    dayIndex: dow,
     dayName,
     pasaran,
     weton: `${dayName} ${pasaran}`,
@@ -240,4 +271,96 @@ export function getJavaneseMonthSpan(year: number, monthIndex0: number): string 
     return `${first.javaneseMonthName} – ${last.javaneseMonthName} ${first.javaneseYear} ${first.winduYearName}`;
   }
   return `${first.javaneseMonthName} ${first.javaneseYear} – ${last.javaneseMonthName} ${last.javaneseYear}`;
+}
+
+export function getWetonNeptu(dayIndex: number, pasaran: PasaranName): number {
+  const d = DAY_NEPTU[mod(dayIndex, 7)] ?? 5;
+  return d + PASARAN_THEMES[pasaran].neptu;
+}
+
+export function formatWetonName(dayIndex: number, pasaran: PasaranName): string {
+  const day = JAVANESE_DAY_NAMES[mod(dayIndex, 7)] ?? 'Minggu';
+  return `${day} ${pasaran}`;
+}
+
+export function matchesWeton(date: Date, dayIndex: number, pasaran: PasaranName): boolean {
+  const info = getJavaneseDateInfo(date);
+  return info.dayIndex === dayIndex && info.pasaran === pasaran;
+}
+
+export function getNextWetonOccurrence(
+  dayIndex: number,
+  pasaran: PasaranName,
+  fromDate: Date = new Date()
+): { date: Date; daysAhead: number; info: JavaneseDateInfo } {
+  const base = new Date(fromDate.getFullYear(), fromDate.getMonth(), fromDate.getDate());
+  for (let offset = 0; offset < 36; offset++) {
+    const candidate = new Date(base.getFullYear(), base.getMonth(), base.getDate() + offset);
+    const info = getJavaneseDateInfo(candidate);
+    if (info.dayIndex === dayIndex && info.pasaran === pasaran) {
+      return { date: candidate, daysAhead: offset, info };
+    }
+  }
+  const fallback = getJavaneseDateInfo(base);
+  return { date: base, daysAhead: 0, info: fallback };
+}
+
+export function getWetonReminder(): WetonReminderConfig | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(WETON_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<WetonReminderConfig>;
+    if (!parsed || typeof parsed !== 'object' || parsed.enabled === false) return null;
+    const dayIndex =
+      typeof parsed.dayIndex === 'number' && parsed.dayIndex >= 0 && parsed.dayIndex <= 6
+        ? Math.floor(parsed.dayIndex)
+        : 2; // Selasa default
+    const pasaran: PasaranName = PASARAN_LIST.includes(parsed.pasaran as PasaranName)
+      ? (parsed.pasaran as PasaranName)
+      : 'Kliwon';
+    const notifyBeforeDays: 0 | 1 | 3 =
+      parsed.notifyBeforeDays === 0 || parsed.notifyBeforeDays === 1 || parsed.notifyBeforeDays === 3
+        ? parsed.notifyBeforeDays
+        : 1;
+    return {
+      enabled: true,
+      dayIndex,
+      pasaran,
+      notifyBeforeDays,
+      updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveWetonReminder(config: Omit<WetonReminderConfig, 'updatedAt'>): WetonReminderConfig {
+  const full: WetonReminderConfig = {
+    ...config,
+    updatedAt: Date.now(),
+  };
+  try {
+    localStorage.setItem(WETON_STORAGE_KEY, JSON.stringify(full));
+  } catch {
+    // ignore
+  }
+  wetonListeners.forEach((fn) => fn());
+  return full;
+}
+
+export function clearWetonReminder(): void {
+  try {
+    localStorage.removeItem(WETON_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+  wetonListeners.forEach((fn) => fn());
+}
+
+export function subscribeWetonReminder(fn: () => void): () => void {
+  wetonListeners.add(fn);
+  return () => {
+    wetonListeners.delete(fn);
+  };
 }

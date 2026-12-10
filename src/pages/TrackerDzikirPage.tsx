@@ -15,6 +15,7 @@ import {
   Moon,
   MoonStar,
   Settings,
+  Star,
   Sun,
   Timer,
   Users,
@@ -75,7 +76,14 @@ import {
   getQuranReminderSettings,
   subscribeQuranState,
 } from '../utils/quranStorage';
-import { getJavaneseDateInfo } from '../utils/javaneseCalendar';
+import {
+  formatWetonName,
+  getJavaneseDateInfo,
+  getNextWetonOccurrence,
+  getWetonReminder,
+  subscribeWetonReminder,
+  type WetonReminderConfig,
+} from '../utils/javaneseCalendar';
 import { getDayFastingInfo, getNextSunnahFast } from '../utils/sunnahFasting';
 
 const FULL_DATE_FMT = new Intl.DateTimeFormat('id-ID', {
@@ -193,6 +201,10 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
   const [petangProgress, setPetangProgress] = useState(0);
   const [selectedDate, setSelectedDate] = useState(() => new Date());
   const [showDatePicker, setShowDatePicker] = useState(false);
+  const [openWetonOnPicker, setOpenWetonOnPicker] = useState(false);
+  const [wetonReminder, setWetonReminder] = useState<WetonReminderConfig | null>(() =>
+    getWetonReminder()
+  );
   const [locatingHeader, setLocatingHeader] = useState(false);
   const [showAdzanSettings, setShowAdzanSettings] = useState(false);
   const [showInstallSheet, setShowInstallSheet] = useState(false);
@@ -242,6 +254,7 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
       setRefreshTick((t) => t + 1);
     });
     const uQuran = subscribeQuranState(() => setRefreshTick((t) => t + 1));
+    const uWeton = subscribeWetonReminder(() => setWetonReminder(getWetonReminder()));
     const clockTimer = window.setInterval(() => setNowTick(new Date()), 1000);
     return () => {
       window.removeEventListener('focus', sync);
@@ -249,6 +262,7 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
       uSet();
       uTargets();
       uQuran();
+      uWeton();
       window.clearInterval(clockTimer);
     };
   }, []);
@@ -428,6 +442,46 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
     return { imsak, maghrib: times.maghrib };
   }, [fastBannerTarget, location, adzanSettings]);
 
+  const todayKeyStr = toDateKey(nowTick);
+  const nextWeton = useMemo(() => {
+    if (!wetonReminder) return null;
+    return getNextWetonOccurrence(wetonReminder.dayIndex, wetonReminder.pasaran, nowTick);
+  }, [wetonReminder, todayKeyStr]);
+
+  const wetonPrayerTimes = useMemo(() => {
+    if (!nextWeton) return null;
+    const times = getPrayerTimes(location.lat, location.lng, nextWeton.date, adzanSettings);
+    return {
+      imsak: new Date(times.fajr.getTime() - 10 * 60_000),
+      maghrib: times.maghrib,
+    };
+  }, [nextWeton, location, adzanSettings]);
+
+  useEffect(() => {
+    if (!wetonReminder || !nextWeton) return;
+    if (nextWeton.daysAhead > wetonReminder.notifyBeforeDays) return;
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    if (Notification.permission !== 'granted') return;
+    const flagKey = `dz_weton_notified_${todayKeyStr}`;
+    try {
+      if (localStorage.getItem(flagKey) === '1') return;
+      const wetonLabel = formatWetonName(wetonReminder.dayIndex, wetonReminder.pasaran);
+      const whenTxt =
+        nextWeton.daysAhead === 0
+          ? 'Hari Ini'
+          : nextWeton.daysAhead === 1
+            ? 'Besok'
+            : `${nextWeton.daysAhead} hari lagi`;
+      new Notification(`Pengingat Puasa Weton (${whenTxt})`, {
+        body: `Hari kelahiran Anda: ${wetonLabel} (${nextWeton.info.formattedDate}).`,
+        icon: '/pwa-192x192.png',
+      });
+      localStorage.setItem(flagKey, '1');
+    } catch {
+      // ignore notification errors
+    }
+  }, [wetonReminder, nextWeton, todayKeyStr]);
+
   return (
     <PageShell
       title="Pengingat Dzikir"
@@ -500,7 +554,10 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setShowDatePicker(true)}
+                  onClick={() => {
+                    setOpenWetonOnPicker(false);
+                    setShowDatePicker(true);
+                  }}
                   aria-label="Buka Kalender Jawa"
                   className="flex min-h-[44px] flex-1 items-center justify-between gap-2 rounded-lg bg-white px-3.5 shadow-sm active:scale-95"
                   style={{ transition: 'transform 150ms ease-in-out' }}
@@ -520,8 +577,11 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
                         })}`}
                   </span>
                   <span
-                    className="h-3 w-3 shrink-0 rounded-[4px]"
-                    style={{ backgroundColor: selectedJawa.theme.bg }}
+                    className="h-3 w-3 shrink-0 rounded-[4px] border"
+                    style={{
+                      backgroundColor: selectedJawa.theme.bg,
+                      borderColor: selectedJawa.theme.accent,
+                    }}
                     title={`Pasaran ${selectedJawa.pasaran}`}
                   />
                 </button>
@@ -840,6 +900,115 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
                               {fastBannerTarget.info.hijri.monthName}
                             </>
                           )}
+                        </span>
+                      </span>
+                      <ChevronRight size={19} strokeWidth={1.75} className="shrink-0 text-gray-400" />
+                    </button>
+                  )}
+
+                  {/* Pengingat Puasa Weton (Hari Kelahiran Jawa, mis. Selasa Kliwon) */}
+                  {wetonReminder && nextWeton ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenWetonOnPicker(true);
+                        setShowDatePicker(true);
+                      }}
+                      className="flex w-full items-center gap-3 rounded-2xl border p-3 text-left shadow-sm transition-colors active:scale-[0.99]"
+                      style={
+                        nextWeton.daysAhead <= wetonReminder.notifyBeforeDays
+                          ? { backgroundColor: '#FFFBEB', borderColor: '#F59E0B' }
+                          : { backgroundColor: '#FFFFFF', borderColor: nextWeton.info.theme.border }
+                      }
+                    >
+                      <span
+                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border"
+                        style={{
+                          backgroundColor: nextWeton.info.theme.bg,
+                          borderColor: nextWeton.info.theme.border,
+                          color: nextWeton.info.theme.subtext,
+                        }}
+                      >
+                        <Star
+                          size={19}
+                          strokeWidth={1.75}
+                          className={
+                            nextWeton.daysAhead <= wetonReminder.notifyBeforeDays
+                              ? 'fill-amber-400 text-amber-600'
+                              : undefined
+                          }
+                        />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wide">
+                          <span
+                            style={{
+                              color:
+                                nextWeton.daysAhead === 0
+                                  ? '#B45309'
+                                  : nextWeton.daysAhead <= wetonReminder.notifyBeforeDays
+                                    ? '#D97706'
+                                    : nextWeton.info.theme.subtext,
+                            }}
+                          >
+                            {nextWeton.daysAhead === 0
+                              ? 'Weton Hari Ini · Puasa Kelahiran'
+                              : nextWeton.daysAhead === 1
+                                ? 'Puasa Weton Besok'
+                                : `Puasa Weton · ${nextWeton.daysAhead} Hari Lagi`}
+                          </span>
+                        </span>
+                        <span
+                          className="block truncate text-sm font-black leading-tight"
+                          style={{ color: NAVY }}
+                        >
+                          {formatWetonName(wetonReminder.dayIndex, wetonReminder.pasaran)} · Neptu{' '}
+                          {nextWeton.info.neptu}
+                        </span>
+                        <span className="mt-0.5 block truncate text-[11px] font-semibold tabular-nums text-gray-600">
+                          {nextWeton.date.toLocaleDateString('id-ID', {
+                            weekday: 'short',
+                            day: 'numeric',
+                            month: 'short',
+                          })}
+                          {wetonPrayerTimes && (
+                            <>
+                              <span aria-hidden="true"> · </span>
+                              Imsak <b style={{ color: NAVY }}>{formatClock(wetonPrayerTimes.imsak)}</b>
+                              <span aria-hidden="true"> · </span>
+                              Buka{' '}
+                              <b style={{ color: '#059669' }}>
+                                {formatClock(wetonPrayerTimes.maghrib)}
+                              </b>
+                            </>
+                          )}
+                        </span>
+                      </span>
+                      <ChevronRight size={19} strokeWidth={1.75} className="shrink-0 text-gray-400" />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenWetonOnPicker(true);
+                        setShowDatePicker(true);
+                      }}
+                      className="flex w-full items-center gap-3 rounded-2xl border border-amber-200/80 bg-white p-3 text-left shadow-sm active:scale-[0.99]"
+                    >
+                      <span
+                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-amber-200 bg-amber-50 text-amber-600"
+                      >
+                        <Bell size={19} strokeWidth={1.75} />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[10px] font-extrabold uppercase tracking-wide text-amber-700">
+                          Puasa Kelahiran (Selapan 35 Hari)
+                        </span>
+                        <span className="block truncate text-sm font-black leading-tight" style={{ color: NAVY }}>
+                          Atur Pengingat Puasa Weton
+                        </span>
+                        <span className="mt-0.5 block truncate text-[11px] font-medium text-gray-500">
+                          Misal Selasa Kliwon · pengingat otomatis di Kalender Jawa
                         </span>
                       </span>
                       <ChevronRight size={19} strokeWidth={1.75} className="shrink-0 text-gray-400" />
@@ -1348,10 +1517,15 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
         <DatePickerSheet
           selected={selectedDate}
           subtitle="Kalender Jawa"
-          onClose={() => setShowDatePicker(false)}
+          initialOpenWeton={openWetonOnPicker}
+          onClose={() => {
+            setShowDatePicker(false);
+            setOpenWetonOnPicker(false);
+          }}
           onApply={(d) => {
             setSelectedDate(d);
             setShowDatePicker(false);
+            setOpenWetonOnPicker(false);
           }}
         />
       )}
