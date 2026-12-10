@@ -1151,10 +1151,7 @@ function OwnerAnalyticsInner() {
               {totalServerHits.toLocaleString('id-ID')}
             </p>
             <p className="mt-1 text-xs font-medium text-white/85">
-              Total kunjungan tercatat <span aria-hidden="true">·</span>{' '}
-              <span className="font-bold" style={{ color: GOLD }}>
-                Tersembunyi dari publik
-              </span>
+              Total kunjungan tercatat
             </p>
           </div>
           <button
