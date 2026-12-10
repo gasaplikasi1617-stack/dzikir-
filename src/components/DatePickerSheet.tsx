@@ -196,174 +196,6 @@ export function DatePickerSheet({
           </div>
         </div>
 
-        {/* Pengingat Weton Bar / Editor */}
-        <div className="mt-2.5 shrink-0">
-          {!wetonEditorOpen ? (
-            <button
-              type="button"
-              onClick={() => setWetonEditorOpen(true)}
-              className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-2xl border border-amber-200/90 bg-amber-50/75 px-3.5 py-2 text-left transition-colors active:bg-amber-100/70"
-            >
-              <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                <Bell size={16} strokeWidth={1.75} className="shrink-0 text-amber-600" />
-                <div className="min-w-0">
-                  {wetonConfig && nextSavedWeton ? (
-                    <>
-                      <p className="truncate text-xs font-extrabold" style={{ color: NAVY }}>
-                        Weton: {formatWetonName(wetonConfig.dayIndex, wetonConfig.pasaran)}
-                      </p>
-                      <p className="truncate text-[10.5px] font-medium text-amber-800 tabular-nums">
-                        {nextSavedWeton.daysAhead === 0
-                          ? 'Hari Ini weton Anda'
-                          : nextSavedWeton.daysAhead === 1
-                            ? 'Besok · hari weton Anda'
-                            : `${nextSavedWeton.daysAhead} hari lagi (${SHORT_DATE_FMT.format(nextSavedWeton.date)})`}
-                      </p>
-                    </>
-                  ) : (
-                    <>
-                      <p className="truncate text-xs font-extrabold" style={{ color: NAVY }}>
-                        Atur Pengingat Weton
-                      </p>
-                      <p className="truncate text-[10.5px] text-gray-600">
-                        Ketuk untuk pasang hari kelahiran, misal Selasa Kliwon
-                      </p>
-                    </>
-                  )}
-                </div>
-              </div>
-              <span className="shrink-0 text-[11px] font-extrabold text-amber-700">
-                {wetonConfig ? 'Ubah' : 'Atur →'}
-              </span>
-            </button>
-          ) : (
-            <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-3">
-              <div className="flex items-center justify-between gap-2">
-                <p className="flex items-center gap-1.5 text-xs font-extrabold" style={{ color: NAVY }}>
-                  <Bell size={15} strokeWidth={1.75} className="text-amber-600" />
-                  Pengingat Weton (Kelahiran)
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setWetonEditorOpen(false)}
-                  className="text-[11px] font-bold text-gray-500"
-                >
-                  Tutup
-                </button>
-              </div>
-
-              <p className="mt-2 text-[10.5px] font-bold text-gray-600">1. Pilih Hari Lahir</p>
-              <div className="mt-1 grid grid-cols-7 gap-1">
-                {DAY_PICKER_OPTIONS.map((opt) => {
-                  const active = draftDay === opt.dayIndex;
-                  return (
-                    <button
-                      key={opt.dayIndex}
-                      type="button"
-                      onClick={() => setDraftDay(opt.dayIndex)}
-                      className="min-h-[36px] rounded-lg border text-[11px] font-extrabold transition-colors"
-                      style={
-                        active
-                          ? { backgroundColor: NAVY, borderColor: NAVY, color: '#FFFFFF' }
-                          : { backgroundColor: '#FFFFFF', borderColor: '#E5E7EB', color: '#374151' }
-                      }
-                    >
-                      {opt.short}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <p className="mt-2 text-[10.5px] font-bold text-gray-600">2. Pilih Pasaran</p>
-              <div className="mt-1 grid grid-cols-5 gap-1">
-                {PASARAN_ORDER.map((p) => {
-                  const active = draftPasaran === p.name;
-                  return (
-                    <button
-                      key={p.name}
-                      type="button"
-                      onClick={() => setDraftPasaran(p.name)}
-                      className="min-h-[36px] rounded-lg border px-1 text-[11px] font-extrabold transition-all"
-                      style={{
-                        backgroundColor: p.bg,
-                        borderColor: active ? p.accent : p.border,
-                        color: p.text,
-                        boxShadow: active ? `0 0 0 1.5px ${p.accent}` : undefined,
-                      }}
-                    >
-                      {p.name}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="mt-2 flex items-center justify-between gap-2">
-                <span className="text-[10.5px] font-bold text-gray-600">Ingatkan</span>
-                <div className="grid grid-cols-3 gap-1 rounded-lg bg-white p-0.5 border border-gray-200">
-                  {[
-                    { val: 0 as const, label: 'Hari H' },
-                    { val: 1 as const, label: 'H-1' },
-                    { val: 3 as const, label: 'H-3' },
-                  ].map((opt) => {
-                    const active = draftLead === opt.val;
-                    return (
-                      <button
-                        key={opt.val}
-                        type="button"
-                        onClick={() => setDraftLead(opt.val)}
-                        className="rounded-md px-2.5 py-1 text-[10.5px] font-bold transition-colors"
-                        style={
-                          active
-                            ? { backgroundColor: NAVY, color: '#FFFFFF' }
-                            : { color: '#4B5563' }
-                        }
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <p className="mt-2 text-[11px] font-semibold text-gray-700 tabular-nums">
-                Pilihan:{' '}
-                <strong style={{ color: NAVY }}>
-                  {formatWetonName(draftDay, draftPasaran)}
-                </strong>{' '}
-                (Neptu {getWetonNeptu(draftDay, draftPasaran)}) ·{' '}
-                <span className="text-emerald-700">
-                  {draftNextWeton.daysAhead === 0
-                    ? 'Hari ini!'
-                    : draftNextWeton.daysAhead === 1
-                      ? 'Besok'
-                      : `${draftNextWeton.daysAhead} hari lagi (${SHORT_DATE_FMT.format(draftNextWeton.date)})`}
-                </span>
-              </p>
-
-              <div className="mt-2.5 flex items-center gap-2">
-                {wetonConfig && (
-                  <button
-                    type="button"
-                    onClick={handleDeleteWeton}
-                    className="flex min-h-[40px] items-center gap-1 rounded-xl border border-red-200 bg-white px-3 text-xs font-bold text-red-600"
-                  >
-                    <Trash2 size={14} strokeWidth={1.75} />
-                    Hapus
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={handleSaveWeton}
-                  className="min-h-[40px] flex-1 rounded-xl px-4 text-xs font-extrabold text-white shadow-xs active:scale-[0.99]"
-                  style={{ backgroundColor: NAVY }}
-                >
-                  Simpan Pengingat Weton
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-
         {/* Month Navigation */}
         <div className="mt-3 flex shrink-0 items-center justify-between">
           <button
@@ -390,7 +222,7 @@ export function DatePickerSheet({
           </button>
         </div>
 
-        {/* Scrollable Airy Bright Javanese Calendar Grid */}
+        {/* Scrollable Airy Bright Javanese Calendar Grid & Pengingat Weton */}
         <div className="mt-2 flex-1 overflow-y-auto px-0.5 pb-1">
           <div className="grid grid-cols-7 gap-1.5 text-center">
             {['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Ahad'].map((d, idx) => (
@@ -485,26 +317,6 @@ export function DatePickerSheet({
             })}
           </div>
 
-          {/* Airy Soft-Tinted Pasaran Legend */}
-          <div className="mt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 border-t border-gray-100 pt-2.5">
-            {PASARAN_ORDER.map((p) => (
-              <div key={p.name} className="flex items-center gap-1.5 text-[10.5px]">
-                <span
-                  className="h-3 w-3 rounded-[4px] border"
-                  style={{ backgroundColor: p.bg, borderColor: p.accent }}
-                />
-                <span className="font-bold text-gray-700">{p.name}</span>
-                <span className="text-gray-400 tabular-nums">({p.neptu})</span>
-              </div>
-            ))}
-            {wetonConfig && (
-              <div className="flex items-center gap-1 text-[10.5px] font-bold text-amber-700">
-                <Star size={11} strokeWidth={2} className="fill-amber-400 text-amber-600" />
-                <span>Weton</span>
-              </div>
-            )}
-          </div>
-
           {isOutOfApplyRange && (
             <p className="mt-2 text-center text-[11px] font-semibold text-amber-700">
               {mode === 'past'
@@ -512,6 +324,174 @@ export function DatePickerSheet({
                 : 'Pilih tanggal mulai dari hari ini atau ke depan.'}
             </p>
           )}
+
+          {/* Pengingat Weton Bar / Editor (di bawah kalender) */}
+          <div className="mt-3">
+            {!wetonEditorOpen ? (
+              <button
+                type="button"
+                onClick={() => setWetonEditorOpen(true)}
+                className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-2xl border border-amber-200/90 bg-amber-50/75 px-3.5 py-2 text-left transition-colors active:bg-amber-100/70"
+              >
+                <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                  <Bell size={16} strokeWidth={1.75} className="shrink-0 text-amber-600" />
+                  <div className="min-w-0">
+                    {wetonConfig && nextSavedWeton ? (
+                      <>
+                        <p className="truncate text-xs font-extrabold" style={{ color: NAVY }}>
+                          Pengingat Weton: {formatWetonName(wetonConfig.dayIndex, wetonConfig.pasaran)}
+                        </p>
+                        <p className="truncate text-[10.5px] font-medium text-amber-800 tabular-nums">
+                          {nextSavedWeton.daysAhead === 0
+                            ? 'Hari Ini weton Anda'
+                            : nextSavedWeton.daysAhead === 1
+                              ? 'Besok · hari weton Anda'
+                              : `${nextSavedWeton.daysAhead} hari lagi (${SHORT_DATE_FMT.format(nextSavedWeton.date)})`}
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <p className="truncate text-xs font-extrabold" style={{ color: NAVY }}>
+                          Pengingat Weton
+                        </p>
+                        <p className="truncate text-[10.5px] text-gray-600">
+                          Ketuk untuk pasang hari kelahiran, misal Selasa Kliwon
+                        </p>
+                      </>
+                    )}
+                  </div>
+                </div>
+                <span className="shrink-0 text-[11px] font-extrabold text-amber-700">
+                  {wetonConfig ? 'Ubah' : 'Atur →'}
+                </span>
+              </button>
+            ) : (
+              <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="flex items-center gap-1.5 text-xs font-extrabold" style={{ color: NAVY }}>
+                    <Bell size={15} strokeWidth={1.75} className="text-amber-600" />
+                    Pengingat Weton
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setWetonEditorOpen(false)}
+                    className="text-[11px] font-bold text-gray-500"
+                  >
+                    Tutup
+                  </button>
+                </div>
+
+                <p className="mt-2 text-[10.5px] font-bold text-gray-600">1. Pilih Hari Lahir</p>
+                <div className="mt-1 grid grid-cols-7 gap-1">
+                  {DAY_PICKER_OPTIONS.map((opt) => {
+                    const active = draftDay === opt.dayIndex;
+                    return (
+                      <button
+                        key={opt.dayIndex}
+                        type="button"
+                        onClick={() => setDraftDay(opt.dayIndex)}
+                        className="min-h-[36px] rounded-lg border text-[11px] font-extrabold transition-colors"
+                        style={
+                          active
+                            ? { backgroundColor: NAVY, borderColor: NAVY, color: '#FFFFFF' }
+                            : { backgroundColor: '#FFFFFF', borderColor: '#E5E7EB', color: '#374151' }
+                        }
+                      >
+                        {opt.short}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <p className="mt-2 text-[10.5px] font-bold text-gray-600">2. Pilih Pasaran</p>
+                <div className="mt-1 grid grid-cols-5 gap-1">
+                  {PASARAN_ORDER.map((p) => {
+                    const active = draftPasaran === p.name;
+                    return (
+                      <button
+                        key={p.name}
+                        type="button"
+                        onClick={() => setDraftPasaran(p.name)}
+                        className="min-h-[36px] rounded-lg border px-1 text-[11px] font-extrabold transition-all"
+                        style={{
+                          backgroundColor: p.bg,
+                          borderColor: active ? p.accent : p.border,
+                          color: p.text,
+                          boxShadow: active ? `0 0 0 1.5px ${p.accent}` : undefined,
+                        }}
+                      >
+                        {p.name}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-2 flex items-center justify-between gap-2">
+                  <span className="text-[10.5px] font-bold text-gray-600">Ingatkan</span>
+                  <div className="grid grid-cols-3 gap-1 rounded-lg border border-gray-200 bg-white p-0.5">
+                    {[
+                      { val: 0 as const, label: 'Hari H' },
+                      { val: 1 as const, label: 'H-1' },
+                      { val: 3 as const, label: 'H-3' },
+                    ].map((opt) => {
+                      const active = draftLead === opt.val;
+                      return (
+                        <button
+                          key={opt.val}
+                          type="button"
+                          onClick={() => setDraftLead(opt.val)}
+                          className="rounded-md px-2.5 py-1 text-[10.5px] font-bold transition-colors"
+                          style={
+                            active
+                              ? { backgroundColor: NAVY, color: '#FFFFFF' }
+                              : { color: '#4B5563' }
+                          }
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <p className="mt-2 text-[11px] font-semibold text-gray-700 tabular-nums">
+                  Pilihan:{' '}
+                  <strong style={{ color: NAVY }}>
+                    {formatWetonName(draftDay, draftPasaran)}
+                  </strong>{' '}
+                  (Neptu {getWetonNeptu(draftDay, draftPasaran)}) ·{' '}
+                  <span className="text-emerald-700">
+                    {draftNextWeton.daysAhead === 0
+                      ? 'Hari ini!'
+                      : draftNextWeton.daysAhead === 1
+                        ? 'Besok'
+                        : `${draftNextWeton.daysAhead} hari lagi (${SHORT_DATE_FMT.format(draftNextWeton.date)})`}
+                  </span>
+                </p>
+
+                <div className="mt-2.5 flex items-center gap-2">
+                  {wetonConfig && (
+                    <button
+                      type="button"
+                      onClick={handleDeleteWeton}
+                      className="flex min-h-[40px] items-center gap-1 rounded-xl border border-red-200 bg-white px-3 text-xs font-bold text-red-600"
+                    >
+                      <Trash2 size={14} strokeWidth={1.75} />
+                      Hapus
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleSaveWeton}
+                    className="min-h-[40px] flex-1 rounded-xl px-4 text-xs font-extrabold text-white shadow-xs active:scale-[0.99]"
+                    style={{ backgroundColor: NAVY }}
+                  >
+                    Simpan Pengingat Weton
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="mt-2 border-t border-gray-100 pt-2.5" />
