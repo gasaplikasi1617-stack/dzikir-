@@ -88,6 +88,7 @@ const DZIKIR_PETANG_PATHS = new Set(['/dzikir/petang', '/dzikir/petang/video']);
 const PAGI_DONE_PATH = `${DZIKIR_INTERNAL_PREFIX}pagi-done`;
 const PETANG_DONE_PATH = `${DZIKIR_INTERNAL_PREFIX}petang-done`;
 const QURAN_DONE_PATH = `${DZIKIR_INTERNAL_PREFIX}quran-done`;
+const MISYKAT_SNAPSHOT_PATH = `${DZIKIR_INTERNAL_PREFIX}misykat-snapshot`;
 const PRACTICE_ACTIVE_WINDOW_MS = 180_000;
 const MIN_PRACTICE_COMPLETE_SEC = 120;
 const MISYKAT_COMMUNITY_URL = 'https://misykat.org/api/v1/dzikir/community';
@@ -121,6 +122,59 @@ const ZERO_MISYKAT_STATS: ExternalMisykatStats = {
 let misykatCache: { fetchedAtMs: number; dateKey: string; data: ExternalMisykatStats } | null =
   null;
 let inflightMisykat: Promise<ExternalMisykatStats> | null = null;
+const persistedMisykatSnapshot = new Map<
+  string,
+  { pagiDone: number; petangDone: number; writtenAtMs: number }
+>();
+
+function formatMisykatSnapshotLabel(pagiDone: number, petangDone: number): string {
+  return `Misykat p=${Math.max(0, Math.round(pagiDone))} t=${Math.max(0, Math.round(petangDone))}`;
+}
+
+function parseMisykatSnapshotLabel(label: string): { pagiDone: number; petangDone: number } | null {
+  const m = /^Misykat\s+p=(\d+)\s+t=(\d+)$/i.exec(label.trim());
+  if (!m) return null;
+  return {
+    pagiDone: Math.max(0, Number(m[1]) || 0),
+    petangDone: Math.max(0, Number(m[2]) || 0),
+  };
+}
+
+function extractMisykatHistory(
+  events: StoredVisitEvent[]
+): Record<string, { pagiDone: number; petangDone: number }> {
+  const out: Record<string, { pagiDone: number; petangDone: number }> = {};
+  for (const ev of events) {
+    if (!ev || ev.path !== MISYKAT_SNAPSHOT_PATH) continue;
+    const dk = /^\d{4}-\d{2}-\d{2}$/.test(ev.dateKey)
+      ? ev.dateKey
+      : getJakartaDateKey(new Date(ev.createdAtMs || Date.now()));
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dk)) continue;
+    const parsed = parseMisykatSnapshotLabel(ev.pageLabel || '');
+    if (!parsed) continue;
+    const prev = out[dk];
+    out[dk] = {
+      pagiDone: Math.max(prev?.pagiDone ?? 0, parsed.pagiDone),
+      petangDone: Math.max(prev?.petangDone ?? 0, parsed.petangDone),
+    };
+  }
+  return out;
+}
+
+function getJakartaHour(date: Date = new Date()): number {
+  try {
+    const h = Number(
+      new Intl.DateTimeFormat('en-US', {
+        timeZone: 'Asia/Jakarta',
+        hour: 'numeric',
+        hour12: false,
+      }).format(date)
+    );
+    return Number.isFinite(h) ? h % 24 : date.getHours();
+  } catch {
+    return date.getHours();
+  }
+}
 
 function isQuranReaderPath(rawPath: string): boolean {
   return rawPath.startsWith('/alquran/') && rawPath.length > '/alquran/'.length;
@@ -1307,10 +1361,74 @@ export default async function handler(req: ApiReqLike, res: ApiResLike): Promise
         () => ZERO_MISYKAT_STATS
       );
 
+      // Persist today's Misykat counts into persistent storage whenever higher than recorded snapshot
+      const misykatHistory = extractMisykatHistory(practiceMarkers);
+      const recordedToday = misykatHistory[todayJakartaKey] ?? { pagiDone: 0, petangDone: 0 };
+      const memToday = persistedMisykatSnapshot.get(todayJakartaKey);
+      const knownPagi = Math.max(recordedToday.pagiDone, memToday?.pagiDone ?? 0);
+      const knownPetang = Math.max(recordedToday.petangDone, memToday?.petangDone ?? 0);
+
+      if (
+        !isNonProdIntakeRequest(req, '') &&
+        (misykatToday.pagiDone > knownPagi || misykatToday.petangDone > knownPetang)
+      ) {
+        const nextPagi = Math.max(knownPagi, misykatToday.pagiDone);
+        const nextPetang = Math.max(knownPetang, misykatToday.petangDone);
+        const now = new Date();
+        const snapEv: StoredVisitEvent = {
+          id: `mz_${Date.now().toString(36)}_${crypto.randomBytes(5).toString('hex')}`,
+          visitorId: 'misykat_sync',
+          sessionId: 'misykat_sync',
+          path: MISYKAT_SNAPSHOT_PATH,
+          pageLabel: formatMisykatSnapshotLabel(nextPagi, nextPetang),
+          dateKey: todayJakartaKey,
+          hour: getJakartaHour(now),
+          deviceType: 'desktop',
+          osFamily: 'Lainnya',
+          appMode: 'browser',
+          referrerHost: 'internal',
+          city: '',
+          isNewVisitor: false,
+          createdAtMs: Date.now(),
+          durationSec: 0,
+        };
+        persistedMisykatSnapshot.set(todayJakartaKey, {
+          pagiDone: nextPagi,
+          petangDone: nextPetang,
+          writtenAtMs: Date.now(),
+        });
+        try {
+          if (gasCfg) {
+            await callGasWebApp(gasCfg, 'recordHit', { event: snapEv });
+          } else {
+            await writeStore({
+              ...store,
+              totalHits: store.totalHits + 1,
+              events: [snapEv, ...store.events].slice(0, MAX_EVENTS),
+            });
+          }
+          practiceMarkers.unshift(snapEv);
+          misykatHistory[todayJakartaKey] = { pagiDone: nextPagi, petangDone: nextPetang };
+          excludedCount += 1;
+        } catch {
+          persistedMisykatSnapshot.set(todayJakartaKey, {
+            pagiDone: knownPagi,
+            petangDone: knownPetang,
+            writtenAtMs: 0,
+          });
+        }
+      } else if (knownPagi > 0 || knownPetang > 0) {
+        misykatHistory[todayJakartaKey] = {
+          pagiDone: Math.max(knownPagi, misykatToday.pagiDone),
+          petangDone: Math.max(knownPetang, misykatToday.petangDone),
+        };
+      }
+
       res.status(200).json({
         totalHits: Math.max(publicEvents.length, store.totalHits - excludedCount),
         events: publicEvents,
         practiceMarkers,
+        misykatHistory,
         practiceToday: {
           dateKey: todayJakartaKey,
           local: localToday,
