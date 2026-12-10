@@ -128,7 +128,7 @@ export function DatePickerSheet({
     navigator.vibrate?.([20, 40, 20]);
     setWetonEditorOpen(false);
     showToast(
-      'Pengingat Puasa Weton Disimpan',
+      'Pengingat Weton Disimpan',
       `${formatWetonName(draftDay, draftPasaran)} · berikutnya ${
         draftNextWeton.daysAhead === 0
           ? 'Hari Ini'
@@ -143,7 +143,7 @@ export function DatePickerSheet({
   const handleDeleteWeton = () => {
     clearWetonReminder();
     setWetonEditorOpen(false);
-    showToast('Pengingat Weton Dihapus', 'Pengingat puasa weton dinonaktifkan.', 2000);
+    showToast('Pengingat Weton Dihapus', 'Pengingat weton dinonaktifkan.', 2000);
   };
 
   return createPortal(
@@ -196,7 +196,7 @@ export function DatePickerSheet({
           </div>
         </div>
 
-        {/* Pengingat Puasa Weton Bar / Editor */}
+        {/* Pengingat Weton Bar / Editor */}
         <div className="mt-2.5 shrink-0">
           {!wetonEditorOpen ? (
             <button
@@ -210,20 +210,20 @@ export function DatePickerSheet({
                   {wetonConfig && nextSavedWeton ? (
                     <>
                       <p className="truncate text-xs font-extrabold" style={{ color: NAVY }}>
-                        Puasa Weton: {formatWetonName(wetonConfig.dayIndex, wetonConfig.pasaran)}
+                        Weton: {formatWetonName(wetonConfig.dayIndex, wetonConfig.pasaran)}
                       </p>
                       <p className="truncate text-[10.5px] font-medium text-amber-800 tabular-nums">
                         {nextSavedWeton.daysAhead === 0
-                          ? 'Hari Ini waktunya puasa weton'
+                          ? 'Hari Ini weton Anda'
                           : nextSavedWeton.daysAhead === 1
-                            ? 'Besok · persiapkan sahur nanti malam'
+                            ? 'Besok · hari weton Anda'
                             : `${nextSavedWeton.daysAhead} hari lagi (${SHORT_DATE_FMT.format(nextSavedWeton.date)})`}
                       </p>
                     </>
                   ) : (
                     <>
                       <p className="truncate text-xs font-extrabold" style={{ color: NAVY }}>
-                        Atur Pengingat Puasa Weton
+                        Atur Pengingat Weton
                       </p>
                       <p className="truncate text-[10.5px] text-gray-600">
                         Ketuk untuk pasang hari kelahiran, misal Selasa Kliwon
@@ -241,7 +241,7 @@ export function DatePickerSheet({
               <div className="flex items-center justify-between gap-2">
                 <p className="flex items-center gap-1.5 text-xs font-extrabold" style={{ color: NAVY }}>
                   <Bell size={15} strokeWidth={1.75} className="text-amber-600" />
-                  Pengingat Puasa Weton (Kelahiran)
+                  Pengingat Weton (Kelahiran)
                 </p>
                 <button
                   type="button"
