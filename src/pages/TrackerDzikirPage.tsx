@@ -8,12 +8,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  Compass,
   Flame,
   HelpCircle,
-  Landmark,
   Moon,
-  MoonStar,
   Settings,
   Sun,
   Timer,
@@ -23,7 +20,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AdzanSettingsSheet } from '../components/AdzanSettingsSheet';
 import { DatePickerSheet } from '../components/DatePickerSheet';
-import { MisykatIcon } from '../components/Icons';
+import { IconKiblat, IconMasjid, IconPuasa, MisykatIcon } from '../components/Icons';
 import { KalenderPuasaSection } from '../components/KalenderPuasaSection';
 import { MisiDzikirCard } from '../components/MisiDzikirCard';
 import { PageShell, SegmentedTabs } from '../components/PageShell';
@@ -717,7 +714,7 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
                         className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white"
                         style={{ backgroundColor: '#059669' }}
                       >
-                        <Compass size={20} strokeWidth={1.75} />
+                        <IconKiblat size={21} strokeWidth={1.65} />
                       </span>
                       <span className="min-w-0 flex-1">
                         <span
@@ -745,7 +742,7 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
                         className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
                         style={{ backgroundColor: NAVY, color: GOLD }}
                       >
-                        <Landmark size={19} strokeWidth={1.75} />
+                        <IconMasjid size={21} strokeWidth={1.65} />
                       </span>
                       <span className="min-w-0 flex-1">
                         <span
@@ -833,7 +830,7 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
                         {fastBannerTarget.info.isHaram ? (
                           <Ban size={19} strokeWidth={1.75} />
                         ) : (
-                          <MoonStar size={19} strokeWidth={1.75} />
+                          <IconPuasa size={21} strokeWidth={1.65} />
                         )}
                       </span>
                       <span className="min-w-0 flex-1">

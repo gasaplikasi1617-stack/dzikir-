@@ -1,7 +1,8 @@
-import { Check, CheckCircle2, ChevronLeft, ChevronRight, MoonStar } from 'lucide-react';
+import { Check, CheckCircle2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { GOLD, NAVY } from '../data/dzikirMeta';
 import { getDzikirDailyLog, showToast } from '../utils/dzikirStorage';
+import { IconPuasa } from './Icons';
 import {
   formatClock,
   getPrayerTimes,
@@ -286,7 +287,7 @@ export function KalenderPuasaSection({
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"
               style={{ backgroundColor: 'rgba(255,210,31,0.2)', color: SUNNAH_YELLOW }}
             >
-              <MoonStar size={21} strokeWidth={1.75} />
+              <IconPuasa size={23} strokeWidth={1.65} />
             </span>
           </div>
 

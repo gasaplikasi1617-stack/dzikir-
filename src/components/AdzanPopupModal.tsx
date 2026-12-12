@@ -1,7 +1,8 @@
-import { Check, Landmark, Loader2, MapPin, MoonStar, Sun, Volume1, Volume2 } from 'lucide-react';
+import { Check, Loader2, MapPin, MoonStar, Sun, Volume1, Volume2 } from 'lucide-react';
 import { useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
+import { IconMasjid } from '../components/Icons';
 import { GOLD, NAVY } from '../data/dzikirMeta';
 import {
   dismissAdzanPopup,
@@ -58,7 +59,7 @@ export function AdzanPopupModal() {
             className="mx-auto mt-4 flex h-16 w-16 items-center justify-center rounded-2xl shadow-lg"
             style={{ backgroundColor: 'rgba(232,185,48,0.16)', border: `1px solid ${GOLD}55` }}
           >
-            <Landmark size={30} strokeWidth={1.75} style={{ color: GOLD }} />
+            <IconMasjid size={32} strokeWidth={1.6} style={{ color: GOLD }} />
           </div>
 
           <p

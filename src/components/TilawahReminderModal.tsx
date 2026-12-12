@@ -1,7 +1,8 @@
-import { BookHeart, BookOpen } from 'lucide-react';
+import { BookHeart } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { GOLD, NAVY } from '../data/dzikirMeta';
+import { IconQuran } from './Icons';
 import {
   dismissTilawahReminderPopup,
   getActiveTilawahReminder,
@@ -42,7 +43,7 @@ export function TilawahReminderModal() {
             {reminder.isFridayKahfi ? (
               <BookHeart size={26} strokeWidth={1.75} />
             ) : (
-              <BookOpen size={26} strokeWidth={1.75} />
+              <IconQuran size={28} strokeWidth={1.6} />
             )}
           </div>
           <p className="mt-3 text-[11px] font-bold uppercase tracking-wider" style={{ color: GOLD }}>
@@ -68,7 +69,7 @@ export function TilawahReminderModal() {
               className="flex h-12 w-full items-center justify-center gap-2 rounded-xl text-sm font-extrabold text-white active:scale-[0.98]"
               style={{ backgroundColor: NAVY }}
             >
-              <BookOpen size={17} strokeWidth={1.75} style={{ color: GOLD }} />
+              <IconQuran size={18} strokeWidth={1.65} style={{ color: GOLD }} />
               {reminder.ctaLabel}
             </button>
             <button

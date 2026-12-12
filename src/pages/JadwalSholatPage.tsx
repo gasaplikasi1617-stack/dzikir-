@@ -1,9 +1,7 @@
 import {
   Bell,
   BellOff,
-  Compass,
   Crosshair,
-  Landmark,
   Loader2,
   MapPin,
   Settings,
@@ -14,7 +12,7 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AdzanSettingsSheet } from '../components/AdzanSettingsSheet';
-import { MisykatIcon } from '../components/Icons';
+import { IconKiblat, IconMasjid, MisykatIcon } from '../components/Icons';
 import { PageShell } from '../components/PageShell';
 import { TrackerFab } from '../components/TrackerFab';
 import { GOLD, NAVY } from '../data/dzikirMeta';
@@ -151,7 +149,7 @@ export function JadwalSholatPage() {
             title="Arah Kiblat"
             className="p-2 text-white/90 active:bg-white/10"
           >
-            <Compass size={19} strokeWidth={1.75} style={{ color: GOLD }} />
+            <IconKiblat size={20} strokeWidth={1.65} style={{ color: GOLD }} />
           </button>
           <button
             type="button"
@@ -484,7 +482,7 @@ export function JadwalSholatPage() {
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white"
               style={{ backgroundColor: '#059669' }}
             >
-              <Compass size={19} strokeWidth={1.75} />
+              <IconKiblat size={20} strokeWidth={1.65} />
             </span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-xs font-extrabold" style={{ color: NAVY }}>
@@ -503,7 +501,7 @@ export function JadwalSholatPage() {
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white"
               style={{ backgroundColor: NAVY }}
             >
-              <Landmark size={19} strokeWidth={1.75} style={{ color: GOLD }} />
+              <IconMasjid size={20} strokeWidth={1.65} style={{ color: GOLD }} />
             </span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-xs font-extrabold" style={{ color: NAVY }}>

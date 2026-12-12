@@ -13,7 +13,6 @@ import {
   Car,
   Crosshair,
   Footprints,
-  Landmark,
   Loader2,
   LocateFixed,
   MapPin,
@@ -21,6 +20,7 @@ import {
   Route,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { IconMasjid } from '../components/Icons';
 import { PageShell } from '../components/PageShell';
 import { TrackerFab } from '../components/TrackerFab';
 import { GOLD, NAVY } from '../data/dzikirMeta';
@@ -1340,7 +1340,7 @@ export function MasjidTerdekatPage() {
                       color: isSelected ? '#FFFFFF' : '#059669',
                     }}
                   >
-                    <Landmark size={19} strokeWidth={1.75} />
+                    <IconMasjid size={21} strokeWidth={1.65} />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5">

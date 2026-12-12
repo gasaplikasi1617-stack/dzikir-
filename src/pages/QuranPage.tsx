@@ -1,7 +1,6 @@
 import {
   AlarmClock,
   Bookmark,
-  BookOpen,
   Clock,
   PlayCircle,
   RefreshCw,
@@ -14,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { IconQuran } from '../components/Icons';
 import { PageShell } from '../components/PageShell';
 import { TrackerFab } from '../components/TrackerFab';
 import { GOLD, NAVY } from '../data/dzikirMeta';
@@ -340,7 +340,7 @@ export function QuranPage() {
             }}
           >
             <span className="flex min-w-0 items-center gap-2">
-              <BookOpen size={16} strokeWidth={1.75} style={{ color: NAVY }} className="shrink-0" />
+              <IconQuran size={18} strokeWidth={1.65} style={{ color: NAVY }} className="shrink-0" />
               <span className="text-xs font-bold leading-snug" style={{ color: NAVY }}>
                 Sekarang giliran Anda membaca Al-Qur’an
               </span>
