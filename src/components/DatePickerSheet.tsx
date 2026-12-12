@@ -111,7 +111,7 @@ export function DatePickerSheet({
     [draftDay, draftPasaran, today]
   );
 
-  const offset = (new Date(viewMonth.getFullYear(), viewMonth.getMonth(), 1).getDay() + 6) % 7;
+  const offset = new Date(viewMonth.getFullYear(), viewMonth.getMonth(), 1).getDay();
   const daysInMonth = new Date(viewMonth.getFullYear(), viewMonth.getMonth() + 1, 0).getDate();
   const isOutOfApplyRange = mode === 'past' ? pickedKey > todayKey : pickedKey < todayKey;
 
@@ -222,14 +222,16 @@ export function DatePickerSheet({
           </button>
         </div>
 
-        {/* Scrollable Airy Bright Javanese Calendar Grid & Pengingat Weton */}
+        {/* Scrollable Clean Javanese Calendar Grid & Pengingat Weton */}
         <div className="mt-2 flex-1 overflow-y-auto px-0.5 pb-1">
-          <div className="grid grid-cols-7 gap-1.5 text-center">
-            {['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Ahad'].map((d, idx) => (
+          <div className="grid grid-cols-7 gap-x-1 gap-y-2 text-center">
+            {['Mgg', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'].map((d, idx) => (
               <span
                 key={d}
-                className="pb-1 text-[11px] font-extrabold"
-                style={{ color: idx === 6 ? '#FF1E1E' : '#64748b' }}
+                className="pb-1 text-[12px] font-black tracking-tight"
+                style={{
+                  color: idx === 0 ? '#DC2626' : idx === 5 ? '#15803D' : '#111827',
+                }}
               >
                 {d}
               </span>
@@ -243,7 +245,9 @@ export function DatePickerSheet({
               const dayNum = i + 1;
               const cellDate = new Date(viewMonth.getFullYear(), viewMonth.getMonth(), dayNum);
               const cellKey = toDateKey(cellDate);
-              const isSunday = cellDate.getDay() === 0;
+              const dow = cellDate.getDay();
+              const isSunday = dow === 0;
+              const isFriday = dow === 5;
               const isSelected = cellKey === pickedKey;
               const isToday = cellKey === todayKey;
               const isFutureBlocked = mode === 'past' && cellKey > todayKey;
@@ -253,13 +257,21 @@ export function DatePickerSheet({
                 wetonConfig !== null &&
                 matchesWeton(cellDate, wetonConfig.dayIndex, wetonConfig.pasaran);
 
-              const ringShadow = isSelected
-                ? `0 0 0 2px ${NAVY}, 0 4px 10px -2px rgba(30,58,95,0.22)`
-                : isWetonDay
-                  ? `0 0 0 2px #F59E0B`
-                  : isToday
-                    ? `0 0 0 2px ${GOLD}`
-                    : undefined;
+              const numberColor = isSelected
+                ? '#FFFFFF'
+                : isSunday
+                  ? '#DC2626'
+                  : isFriday
+                    ? '#15803D'
+                    : '#111827';
+
+              const subColor = isSelected
+                ? NAVY
+                : isSunday
+                  ? '#DC2626'
+                  : isFriday
+                    ? '#15803D'
+                    : '#374151';
 
               return (
                 <button
@@ -268,49 +280,54 @@ export function DatePickerSheet({
                   disabled={isPastBlocked}
                   onClick={() => setPicked(cellDate)}
                   aria-label={`${jawa.weton}, ${dayNum} ${MONTH_FMT.format(viewMonth)}, ${jawa.formattedDate}${isWetonDay ? ', Hari Weton Anda' : ''}`}
-                  className={`relative flex min-h-[54px] flex-col justify-between rounded-xl px-1 py-1.5 transition-all active:scale-95 ${
+                  className={`group flex min-h-[48px] flex-col items-center justify-start rounded-md p-0.5 transition-transform active:scale-95 ${
                     isSelected ? 'z-10' : ''
-                  } ${isPastBlocked ? 'opacity-40' : isFutureBlocked ? 'opacity-80' : ''}`}
-                  style={{
-                    backgroundColor: jawa.theme.bg,
-                    border: `1px solid ${isSelected ? NAVY : isWetonDay ? '#F59E0B' : jawa.theme.border}`,
-                    boxShadow: ringShadow,
-                  }}
+                  } ${isPastBlocked ? 'opacity-35' : isFutureBlocked ? 'opacity-75' : ''}`}
                 >
-                  {/* Top accent bar */}
                   <span
-                    className="mx-auto h-0.5 w-6 rounded-full"
-                    style={{ backgroundColor: isWetonDay ? '#F59E0B' : jawa.theme.accent }}
-                  />
-
-                  <div className="flex w-full items-center justify-between px-0.5">
+                    className="relative flex h-8 w-full items-center justify-center rounded-[4px] transition-colors"
+                    style={{
+                      backgroundColor: isSelected ? NAVY : jawa.theme.bg,
+                      border: isSelected
+                        ? `1.5px solid ${NAVY}`
+                        : isWetonDay
+                          ? '1.5px solid #F59E0B'
+                          : isToday
+                            ? `1.5px solid ${GOLD}`
+                            : '1px solid rgba(15, 23, 42, 0.05)',
+                      boxShadow: isSelected
+                        ? '0 2px 8px -1px rgba(30, 58, 95, 0.35)'
+                        : undefined,
+                    }}
+                  >
                     <span
-                      className="text-[13px] font-black leading-none tabular-nums"
-                      style={{ color: isSunday ? '#FF1E1E' : jawa.theme.text }}
+                      className="text-[15px] font-black leading-none tabular-nums"
+                      style={{ color: numberColor }}
                     >
                       {dayNum}
                     </span>
-                    {isWetonDay ? (
+                    {isWetonDay && (
                       <Star
-                        size={10}
+                        size={9}
                         strokeWidth={2}
-                        className="shrink-0 fill-amber-400 text-amber-600"
+                        className="absolute top-0.5 right-0.5 shrink-0 fill-amber-400 text-amber-600"
                       />
-                    ) : (
-                      <span
-                        className="text-[8.5px] font-semibold leading-none tabular-nums opacity-70"
-                        style={{ color: jawa.theme.text }}
-                      >
-                        {jawa.javaneseDay}
-                      </span>
                     )}
-                  </div>
+                    {isToday && !isSelected && (
+                      <span
+                        className="absolute inset-x-2 bottom-0.5 h-[2px] rounded-full"
+                        style={{ backgroundColor: GOLD }}
+                      />
+                    )}
+                  </span>
 
                   <span
-                    className="w-full truncate text-center text-[9px] font-bold leading-none tracking-tight"
-                    style={{ color: jawa.theme.subtext }}
+                    className={`mt-0.5 w-full truncate text-center text-[9.5px] leading-tight tracking-tight tabular-nums ${
+                      isSelected || isToday ? 'font-bold' : 'font-medium'
+                    }`}
+                    style={{ color: subColor }}
                   >
-                    {jawa.pasaran}
+                    {jawa.pasaran} {jawa.javaneseDay}
                   </span>
                 </button>
               );
