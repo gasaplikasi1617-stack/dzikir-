@@ -1,7 +1,7 @@
 import { Bell, CalendarCheck, ChevronLeft, ChevronRight, Star, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { GOLD, NAVY } from '../data/dzikirMeta';
+import { NAVY } from '../data/dzikirMeta';
 import { showToast } from '../utils/dzikirStorage';
 import {
   clearWetonReminder,
@@ -18,7 +18,8 @@ import {
   type PasaranName,
   type WetonReminderConfig,
 } from '../utils/javaneseCalendar';
-import { toDateKey } from '../utils/prayerAndHijri';
+import { getHijriMonthName, getHijriParts, toDateKey } from '../utils/prayerAndHijri';
+import { getMonthHijriSpan } from '../utils/sunnahFasting';
 import { useSheetDrag } from '../utils/sheetDrag';
 
 const FULL_DATE_FMT = new Intl.DateTimeFormat('id-ID', {
@@ -96,8 +97,16 @@ export function DatePickerSheet({
   const sheet = useSheetDrag(true, onClose);
 
   const pickedJawa = useMemo(() => getJavaneseDateInfo(picked), [picked]);
+  const pickedHijri = useMemo(() => {
+    const h = getHijriParts(picked);
+    return `${h.day} ${getHijriMonthName(h.month)} ${h.year} H`;
+  }, [picked]);
   const jawaMonthSpan = useMemo(
     () => getJavaneseMonthSpan(viewMonth.getFullYear(), viewMonth.getMonth()),
+    [viewMonth]
+  );
+  const hijriMonthSpan = useMemo(
+    () => getMonthHijriSpan(viewMonth.getFullYear(), viewMonth.getMonth()),
     [viewMonth]
   );
 
@@ -111,8 +120,28 @@ export function DatePickerSheet({
     [draftDay, draftPasaran, today]
   );
 
-  const offset = new Date(viewMonth.getFullYear(), viewMonth.getMonth(), 1).getDay();
-  const daysInMonth = new Date(viewMonth.getFullYear(), viewMonth.getMonth() + 1, 0).getDate();
+  const calendarSlots = useMemo(() => {
+    const year = viewMonth.getFullYear();
+    const month = viewMonth.getMonth();
+    const firstDow = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const prevMonthDays = new Date(year, month, 0).getDate();
+    const trailingCount = (7 - ((firstDow + daysInMonth) % 7)) % 7;
+
+    const slots: Array<{ date: Date; dayNum: number; isCurrentMonth: boolean }> = [];
+    for (let i = firstDow - 1; i >= 0; i--) {
+      const d = prevMonthDays - i;
+      slots.push({ date: new Date(year, month - 1, d), dayNum: d, isCurrentMonth: false });
+    }
+    for (let d = 1; d <= daysInMonth; d++) {
+      slots.push({ date: new Date(year, month, d), dayNum: d, isCurrentMonth: true });
+    }
+    for (let d = 1; d <= trailingCount; d++) {
+      slots.push({ date: new Date(year, month + 1, d), dayNum: d, isCurrentMonth: false });
+    }
+    return slots;
+  }, [viewMonth]);
+
   const isOutOfApplyRange = mode === 'past' ? pickedKey > todayKey : pickedKey < todayKey;
 
   const handleSaveWeton = () => {
@@ -176,13 +205,11 @@ export function DatePickerSheet({
                 <span className="font-semibold text-gray-800">{pickedJawa.formattedDate}</span>
               </p>
               <p className="mt-0.5 text-[11px] text-gray-500 tabular-nums">
+                {pickedHijri}
+                <span aria-hidden="true"> · </span>
                 Wuku {pickedJawa.wuku}
                 <span aria-hidden="true"> · </span>
                 Neptu {pickedJawa.neptu}
-                <span aria-hidden="true"> · </span>
-                <span className="font-bold" style={{ color: pickedJawa.theme.subtext }}>
-                  Pasaran {pickedJawa.pasaran}
-                </span>
               </p>
             </div>
             <button
@@ -196,54 +223,109 @@ export function DatePickerSheet({
           </div>
         </div>
 
-        {/* Month Navigation */}
-        <div className="mt-3 flex shrink-0 items-center justify-between">
-          <button
-            type="button"
-            aria-label="Bulan sebelumnya"
-            onClick={() => setViewMonth((d) => new Date(d.getFullYear(), d.getMonth() - 1, 1))}
-            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-gray-100 text-gray-700 active:scale-95"
+        {/* Top Emerald Shield + Golden Month Ribbon + Hijri/Jawa Banner */}
+        <div className="mt-2.5 flex shrink-0 items-stretch overflow-hidden rounded-xl border border-emerald-900/10 bg-[#F8FAFC] shadow-xs">
+          {/* Left Emerald Shield Badge (2-digit month number) */}
+          <div
+            className="flex w-10 shrink-0 flex-col items-center justify-center pb-1.5 pt-1 text-center"
+            style={{
+              background: 'linear-gradient(180deg, #065F33 0%, #044D29 100%)',
+              clipPath: 'polygon(0 0, 100% 0, 100% 82%, 50% 100%, 0 82%)',
+            }}
           >
-            <ChevronLeft size={20} strokeWidth={1.75} />
-          </button>
-          <div className="text-center">
-            <p className="text-sm font-extrabold leading-tight" style={{ color: NAVY }}>
-              {MONTH_FMT.format(viewMonth)}
-            </p>
-            <p className="mt-0.5 text-[11px] font-medium text-gray-500">{jawaMonthSpan}</p>
+            <span className="text-[17px] font-black leading-none tracking-tight text-[#FFD426] tabular-nums">
+              {String(viewMonth.getMonth() + 1).padStart(2, '0')}
+            </span>
           </div>
-          <button
-            type="button"
-            aria-label="Bulan berikutnya"
-            onClick={() => setViewMonth((d) => new Date(d.getFullYear(), d.getMonth() + 1, 1))}
-            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-gray-100 text-gray-700 active:scale-95"
+
+          {/* Center Golden Ribbon with Month/Year + Navigation */}
+          <div
+            className="flex min-w-0 flex-[1.3] items-center justify-between gap-0.5 rounded-br-2xl px-1 py-2"
+            style={{
+              background: 'linear-gradient(180deg, #FFD633 0%, #F59E0B 100%)',
+            }}
           >
-            <ChevronRight size={20} strokeWidth={1.75} />
-          </button>
+            <button
+              type="button"
+              aria-label="Bulan sebelumnya"
+              onClick={() => setViewMonth((d) => new Date(d.getFullYear(), d.getMonth() - 1, 1))}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-black/10 text-[#111827] transition-transform active:scale-90"
+            >
+              <ChevronLeft size={16} strokeWidth={2.5} />
+            </button>
+            <p className="truncate text-center text-[12px] font-black tracking-tight text-[#111827]">
+              {MONTH_FMT.format(viewMonth).toUpperCase()}
+            </p>
+            <button
+              type="button"
+              aria-label="Bulan berikutnya"
+              onClick={() => setViewMonth((d) => new Date(d.getFullYear(), d.getMonth() + 1, 1))}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-black/10 text-[#111827] transition-transform active:scale-90"
+            >
+              <ChevronRight size={16} strokeWidth={2.5} />
+            </button>
+          </div>
+
+          {/* Right Emerald Hijri & Jawa Month Span Banner */}
+          <div
+            className="flex min-w-0 flex-1 flex-col justify-center px-2 py-1 text-center text-white"
+            style={{
+              background: 'linear-gradient(135deg, #068A47 0%, #046835 100%)',
+            }}
+          >
+            <p className="truncate text-[7.5px] font-extrabold tracking-wide text-white/95">
+              {hijriMonthSpan.replace(/\s*H$/, '').toUpperCase()}
+            </p>
+            <div className="my-0.5 h-px w-full bg-white/30" />
+            <p className="truncate text-[7.5px] font-bold tracking-wide text-amber-100">
+              {jawaMonthSpan.toUpperCase()}
+            </p>
+          </div>
         </div>
 
-        {/* Scrollable Clean Javanese Calendar Grid & Pengingat Weton */}
-        <div className="mt-2 flex-1 overflow-y-auto px-0.5 pb-1">
-          <div className="grid grid-cols-7 gap-x-1 gap-y-2 text-center">
-            {['Mgg', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'].map((d, idx) => (
-              <span
-                key={d}
-                className="pb-1 text-[12px] font-black tracking-tight"
-                style={{
-                  color: idx === 0 ? '#DC2626' : idx === 5 ? '#15803D' : '#111827',
-                }}
-              >
-                {d}
-              </span>
-            ))}
+        {/* Scrollable White Calendar Canvas & Pengingat Weton */}
+        <div className="mt-2.5 flex-1 overflow-y-auto px-0.5 pb-1">
+          {/* Colored Pill Weekday Headers (Sunday-first) */}
+          <div className="grid grid-cols-7 gap-1">
+            {[
+              { label: 'Minggu', type: 'red' as const },
+              { label: 'Senin', type: 'gold' as const },
+              { label: 'Selasa', type: 'gold' as const },
+              { label: 'Rabu', type: 'gold' as const },
+              { label: 'Kamis', type: 'gold' as const },
+              { label: 'Jumat', type: 'green' as const },
+              { label: 'Sabtu', type: 'gold' as const },
+            ].map((day) => {
+              const pillStyle =
+                day.type === 'red'
+                  ? {
+                      background: 'linear-gradient(180deg, #EF2323 0%, #B91C1C 100%)',
+                      color: '#FFFFFF',
+                    }
+                  : day.type === 'green'
+                    ? {
+                        background: 'linear-gradient(180deg, #068A47 0%, #046332 100%)',
+                        color: '#FFFFFF',
+                      }
+                    : {
+                        background: 'linear-gradient(180deg, #FFD43B 0%, #F59E0B 100%)',
+                        color: '#111827',
+                      };
+              return (
+                <span
+                  key={day.label}
+                  className="truncate rounded-full py-1 text-center text-[9px] font-extrabold tracking-tight shadow-2xs"
+                  style={pillStyle}
+                >
+                  {day.label}
+                </span>
+              );
+            })}
+          </div>
 
-            {Array.from({ length: offset }, (_, idx) => (
-              <span key={`pad-${idx}`} />
-            ))}
-
-            {Array.from({ length: daysInMonth }, (_, i) => {
-              const dayNum = i + 1;
-              const cellDate = new Date(viewMonth.getFullYear(), viewMonth.getMonth(), dayNum);
+          {/* Open White Calendar Grid */}
+          <div className="mt-2 grid grid-cols-7 gap-x-0.5 gap-y-1.5 rounded-2xl bg-white py-1 text-center">
+            {calendarSlots.map(({ date: cellDate, dayNum, isCurrentMonth }) => {
               const cellKey = toDateKey(cellDate);
               const dow = cellDate.getDay();
               const isSunday = dow === 0;
@@ -254,24 +336,40 @@ export function DatePickerSheet({
               const isPastBlocked = mode === 'future' && cellKey < todayKey;
               const jawa = getJavaneseDateInfo(cellDate);
               const isWetonDay =
+                isCurrentMonth &&
                 wetonConfig !== null &&
                 matchesWeton(cellDate, wetonConfig.dayIndex, wetonConfig.pasaran);
 
-              const numberColor = isSelected
-                ? '#FFFFFF'
-                : isSunday
-                  ? '#DC2626'
-                  : isFriday
-                    ? '#15803D'
-                    : '#111827';
+              if (!isCurrentMonth) {
+                return (
+                  <button
+                    key={cellKey}
+                    type="button"
+                    disabled={isPastBlocked}
+                    onClick={() => {
+                      setPicked(cellDate);
+                      setViewMonth(new Date(cellDate.getFullYear(), cellDate.getMonth(), 1));
+                    }}
+                    className="flex min-h-[44px] flex-col items-center justify-center rounded-lg text-gray-300 transition-colors hover:bg-gray-50 active:scale-95 disabled:opacity-40"
+                  >
+                    <span className="text-[16px] font-bold leading-none tabular-nums">
+                      {dayNum}
+                    </span>
+                  </button>
+                );
+              }
 
-              const subColor = isSelected
-                ? NAVY
-                : isSunday
-                  ? '#DC2626'
-                  : isFriday
-                    ? '#15803D'
-                    : '#374151';
+              const mainColor = isSunday
+                ? '#DC2626'
+                : isFriday
+                  ? '#058743'
+                  : '#1F2937';
+
+              const subColor = isSunday
+                ? '#DC2626'
+                : isFriday
+                  ? '#058743'
+                  : '#4B5563';
 
               return (
                 <button
@@ -280,54 +378,34 @@ export function DatePickerSheet({
                   disabled={isPastBlocked}
                   onClick={() => setPicked(cellDate)}
                   aria-label={`${jawa.weton}, ${dayNum} ${MONTH_FMT.format(viewMonth)}, ${jawa.formattedDate}${isWetonDay ? ', Hari Weton Anda' : ''}`}
-                  className={`group flex min-h-[48px] flex-col items-center justify-start rounded-md p-0.5 transition-transform active:scale-95 ${
-                    isSelected ? 'z-10' : ''
-                  } ${isPastBlocked ? 'opacity-35' : isFutureBlocked ? 'opacity-75' : ''}`}
-                >
-                  <span
-                    className="relative flex h-8 w-full items-center justify-center rounded-[4px] transition-colors"
-                    style={{
-                      backgroundColor: isSelected ? NAVY : jawa.theme.bg,
-                      border: isSelected
-                        ? `1.5px solid ${NAVY}`
+                  className={`relative flex min-h-[46px] flex-col items-center justify-center rounded-xl px-0.5 py-1 transition-all active:scale-95 ${
+                    isSelected
+                      ? 'z-10 bg-amber-50 ring-2 ring-[#058743]'
+                      : isToday
+                        ? 'bg-emerald-50/70 ring-1 ring-[#058743]/50'
                         : isWetonDay
-                          ? '1.5px solid #F59E0B'
-                          : isToday
-                            ? `1.5px solid ${GOLD}`
-                            : '1px solid rgba(15, 23, 42, 0.05)',
-                      boxShadow: isSelected
-                        ? '0 2px 8px -1px rgba(30, 58, 95, 0.35)'
-                        : undefined,
-                    }}
-                  >
-                    <span
-                      className="text-[15px] font-black leading-none tabular-nums"
-                      style={{ color: numberColor }}
-                    >
-                      {dayNum}
-                    </span>
-                    {isWetonDay && (
-                      <Star
-                        size={9}
-                        strokeWidth={2}
-                        className="absolute top-0.5 right-0.5 shrink-0 fill-amber-400 text-amber-600"
-                      />
-                    )}
-                    {isToday && !isSelected && (
-                      <span
-                        className="absolute inset-x-2 bottom-0.5 h-[2px] rounded-full"
-                        style={{ backgroundColor: GOLD }}
-                      />
-                    )}
-                  </span>
-
+                          ? 'bg-amber-50/50 ring-1 ring-amber-400'
+                          : 'hover:bg-gray-50'
+                  } ${isPastBlocked ? 'opacity-35' : isFutureBlocked ? 'opacity-70' : ''}`}
+                >
+                  {isWetonDay && (
+                    <Star
+                      size={8}
+                      strokeWidth={2}
+                      className="absolute right-1 top-1 shrink-0 fill-amber-400 text-amber-600"
+                    />
+                  )}
                   <span
-                    className={`mt-0.5 w-full truncate text-center text-[9.5px] leading-tight tracking-tight tabular-nums ${
-                      isSelected || isToday ? 'font-bold' : 'font-medium'
-                    }`}
+                    className="text-[18px] font-black leading-none tabular-nums"
+                    style={{ color: mainColor }}
+                  >
+                    {dayNum}
+                  </span>
+                  <span
+                    className="mt-0.5 w-full truncate text-center text-[7.5px] font-bold uppercase leading-none tracking-tight tabular-nums"
                     style={{ color: subColor }}
                   >
-                    {jawa.pasaran} {jawa.javaneseDay}
+                    {jawa.javaneseDay} {jawa.pasaran}
                   </span>
                 </button>
               );
