@@ -211,7 +211,7 @@ export function resolvePageLabel(pathname: string): string {
   if (clean.startsWith('/alquran/')) return 'Baca Al-Qur’an';
   if (clean === '/jadwal-sholat') return 'Jadwal Sholat';
   if (clean === '/kiblat') return 'Arah Kiblat';
-  if (clean === '/masjid-terdekat') return 'Masjid Terdekat';
+  if (clean === '/masjid-terdekat') return 'Cari Masjid';
   if (clean === '/tasbih') return 'Tasbih Digital';
   return clean.slice(0, 64) || 'Halaman Lain';
 }

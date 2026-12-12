@@ -752,7 +752,7 @@ export function TrackerDzikirPage({ initialTab = 0 }: { initialTab?: number }) {
                           className="block truncate text-xs font-black"
                           style={{ color: NAVY }}
                         >
-                          Masjid Terdekat
+                          Cari Masjid
                         </span>
                         <span className="block truncate text-[11px] font-semibold text-gray-500">
                           Peta &amp; Rute

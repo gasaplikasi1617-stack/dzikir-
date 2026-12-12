@@ -507,7 +507,7 @@ export function JadwalSholatPage() {
             </span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-xs font-extrabold" style={{ color: NAVY }}>
-                Masjid Terdekat
+                Cari Masjid
               </span>
               <span className="block truncate text-[10px] text-gray-500">Peta &amp; Rute</span>
             </span>

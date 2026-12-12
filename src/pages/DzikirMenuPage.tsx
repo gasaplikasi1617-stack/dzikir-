@@ -86,7 +86,7 @@ export function DzikirMenuPage() {
       gradient: 'linear-gradient(135deg, #059669, #065F46)',
     },
     {
-      title: 'Masjid Terdekat',
+      title: 'Cari Masjid',
       desc: 'Temukan masjid sekitar di Google Maps lengkap dengan jarak & rute',
       icon: 'ri-mosque-line',
       to: '/masjid-terdekat',

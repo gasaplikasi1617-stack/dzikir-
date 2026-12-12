@@ -20,7 +20,7 @@ const QUICK_MENU_ITEMS = [
   { id: 'kalender', label: 'Kalender Puasa', to: '/kalender', Icon: IconCalendar },
   { id: 'jadwal-sholat', label: 'Jadwal Sholat & Adzan', to: '/jadwal-sholat', Icon: IconShalat },
   { id: 'kiblat', label: 'Arah Kiblat', to: '/kiblat', Icon: IconKiblat },
-  { id: 'masjid', label: 'Masjid Terdekat', to: '/masjid-terdekat', Icon: IconMasjid },
+  { id: 'masjid', label: 'Cari Masjid', to: '/masjid-terdekat', Icon: IconMasjid },
   { id: 'dzikir-pagi', label: 'Dzikir Pagi', to: '/dzikir/pagi', Icon: IconSun },
   { id: 'dzikir-petang', label: 'Dzikir Petang', to: '/dzikir/petang', Icon: IconMoonClear },
   { id: 'tasbih', label: 'Tasbih Digital', to: '/tasbih', Icon: IconTasbihBead },

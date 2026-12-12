@@ -1004,7 +1004,7 @@ export function MasjidTerdekatPage() {
 
   return (
     <PageShell
-      title="Masjid Terdekat"
+      title="Cari Masjid"
       bgClass="bg-gray-100"
       actions={
         <button
@@ -1169,7 +1169,7 @@ export function MasjidTerdekatPage() {
           ) : (
             <iframe
               key={embedMapSrc}
-              title="Peta Google Maps Masjid Terdekat"
+              title="Peta Google Maps Cari Masjid"
               src={embedMapSrc}
               loading="lazy"
               referrerPolicy="no-referrer-when-downgrade"
